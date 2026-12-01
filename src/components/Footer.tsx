@@ -52,9 +52,9 @@ const Footer = () => {
             <p className="text-gray-400">
               Born and raised in Kansas City
               <br />
-              Based in Warsaw, Poland
+              Based in Kansas, USA
               <br />
-              Available Worldwide
+              Willing to Relocate
             </p>
           </div>
         </div>
