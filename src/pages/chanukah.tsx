@@ -99,6 +99,101 @@ function Candle({ base, lit, color = '#f3ead8', flameScale = 1 }: { base: Pt; li
   );
 }
 
+/* Gentle background music, made in the browser (no audio files):
+   a soft drone with a slow plucked melody in the Ahava Rabbah mode on D. */
+class MoodMusic {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private bus: GainNode | null = null;
+  private drones: OscillatorNode[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private nextAt = 0;
+  private step = 0;
+  playing = false;
+
+  // D Eb F# G A Bb C, over two octaves
+  private scale = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19];
+
+  start() {
+    if (this.playing) return;
+    if (!this.ctx) {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      this.bus = this.ctx.createGain();
+      const delay = this.ctx.createDelay();
+      delay.delayTime.value = 0.45;
+      const feedback = this.ctx.createGain();
+      feedback.gain.value = 0.35;
+      const wet = this.ctx.createGain();
+      wet.gain.value = 0.3;
+      this.bus.connect(this.master);
+      this.bus.connect(delay);
+      delay.connect(feedback).connect(delay);
+      delay.connect(wet).connect(this.master);
+    }
+    const ctx = this.ctx!;
+    ctx.resume();
+    this.master!.gain.cancelScheduledValues(ctx.currentTime);
+    this.master!.gain.setValueAtTime(0.0001, ctx.currentTime);
+    this.master!.gain.exponentialRampToValueAtTime(0.5, ctx.currentTime + 2);
+    this.drones = [73.42, 110].map((f) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = 0.05;
+      o.connect(g).connect(this.master!);
+      o.start();
+      return o;
+    });
+    this.nextAt = ctx.currentTime + 0.5;
+    this.playing = true;
+    this.timer = setInterval(() => this.schedule(), 200);
+  }
+
+  stop() {
+    if (!this.playing || !this.ctx) return;
+    const ctx = this.ctx;
+    this.playing = false;
+    if (this.timer) clearInterval(this.timer);
+    this.master!.gain.cancelScheduledValues(ctx.currentTime);
+    this.master!.gain.setValueAtTime(this.master!.gain.value, ctx.currentTime);
+    this.master!.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
+    const drones = this.drones;
+    setTimeout(() => drones.forEach((o) => o.stop()), 700);
+  }
+
+  private schedule() {
+    const ctx = this.ctx!;
+    while (this.nextAt < ctx.currentTime + 0.6) {
+      if (Math.random() > 0.18) {
+        this.step = Math.min(this.scale.length - 1, Math.max(0, this.step + Math.floor(Math.random() * 5) - 2));
+        this.pluck(293.66 * Math.pow(2, this.scale[this.step] / 12), this.nextAt);
+      }
+      this.nextAt += 0.7 + Math.random() * 0.7;
+    }
+  }
+
+  private pluck(freq: number, t: number) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 1800;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+    o.connect(f).connect(g).connect(this.bus!);
+    o.start(t);
+    o.stop(t + 2.7);
+  }
+}
+
 type Lit = { id: string; night: number; style: number; at: number; mine?: boolean };
 
 // Talks to /api/chanukiot (swapped for a pretend store in the chat preview).
@@ -175,6 +270,38 @@ export default function ChanukahPage() {
   const [others, setOthers] = useState<Lit[]>([]);
   const [leaving, setLeaving] = useState(false);
   const [width, setWidth] = useState(400);
+  const music = useRef<MoodMusic | null>(null);
+  const [musicOn, setMusicOn] = useState(true); // what the person wants
+  const [musicPlaying, setMusicPlaying] = useState(false);
+
+  // Browsers only allow sound after a tap, so the music starts on the first touch.
+  useEffect(() => {
+    const first = () => {
+      if (!music.current) music.current = new MoodMusic();
+      if (musicOn && !music.current.playing) {
+        music.current.start();
+        setMusicPlaying(true);
+      }
+    };
+    window.addEventListener('pointerdown', first, { once: true });
+    return () => window.removeEventListener('pointerdown', first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => () => music.current?.stop(), []);
+
+  function toggleMusic(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (!music.current) music.current = new MoodMusic();
+    if (music.current.playing) {
+      music.current.stop();
+      setMusicOn(false);
+      setMusicPlaying(false);
+    } else {
+      music.current.start();
+      setMusicOn(true);
+      setMusicPlaying(true);
+    }
+  }
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -231,7 +358,8 @@ export default function ChanukahPage() {
 
   const cols = Math.max(3, Math.floor(width / CELL_W));
   const rows = Math.ceil(others.length / cols);
-  const fieldH = rows * CELL_H + 40;
+  const FIELD_TOP = 130; // keeps the background clear of the title text
+  const fieldH = FIELD_TOP + rows * CELL_H + 40;
 
   function reset() {
     setShamashLit(false);
@@ -306,7 +434,7 @@ export default function ChanukahPage() {
   else if (night !== null && night > 8) message = 'Chanukah is over for this year. Here’s night 8 to enjoy.';
 
   return (
-    <div className="page">
+    <div className={`page ${showBlessings ? 'split' : ''}`}>
       <Head>
         <title>Light the Chanukiah</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -321,7 +449,7 @@ export default function ChanukahPage() {
           const col = i % cols;
           const row = Math.floor(i / cols);
           const x = ((col + 0.5) / cols) * 100;
-          const y = row * CELL_H + 20 + (r - 0.5) * 24;
+          const y = FIELD_TOP + row * CELL_H + (r - 0.5) * 24;
           return (
             <div
               key={o.id}
@@ -335,6 +463,7 @@ export default function ChanukahPage() {
         })}
       </div>
 
+      <div className="stage">
       <p className="count">
         {others.length > 0 && `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit tonight`}
       </p>
@@ -393,7 +522,19 @@ export default function ChanukahPage() {
           : 'Tap each candle, or drag the shamash to them'}
       </p>
 
-      <button className="blessings-btn" onClick={() => setShowBlessings(true)}>Blessings</button>
+      <div className="actions">
+        <button className="blessings-btn" onClick={() => setShowBlessings(!showBlessings)}>
+          {showBlessings ? 'Hide blessings' : 'Blessings'}
+        </button>
+        <button
+          className="music-btn"
+          onClick={toggleMusic}
+          aria-label={musicPlaying ? 'Pause music' : 'Play music'}
+          title={musicPlaying ? 'Pause music' : 'Play music'}
+        >
+          {musicPlaying ? '❚❚' : '▶'}
+        </button>
+      </div>
 
       <nav className="styles">
         <button aria-label="Previous chanukiah" onClick={() => { setStyleIdx((styleIdx + STYLES.length - 1) % STYLES.length); reset(); }}>‹</button>
@@ -401,10 +542,12 @@ export default function ChanukahPage() {
         <button aria-label="Next chanukiah" onClick={() => { setStyleIdx((styleIdx + 1) % STYLES.length); reset(); }}>›</button>
       </nav>
 
+      </div>
+
       {showBlessings && (
-        <div className="sheet-backdrop" onClick={() => setShowBlessings(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <button className="close" aria-label="Close" onClick={() => setShowBlessings(false)}>×</button>
+        <aside className="blessings-panel">
+          <div className="sheet">
+            <button className="close" aria-label="Close blessings" onClick={() => setShowBlessings(false)}>×</button>
             {BLESSINGS.filter((b) => !b.firstNightOnly || n === 1).map((b, i) => (
               <section key={i} className="blessing">
                 {b.firstNightOnly && <p className="first-night">First night only</p>}
@@ -414,7 +557,7 @@ export default function ChanukahPage() {
               </section>
             ))}
           </div>
-        </div>
+        </aside>
       )}
 
       <style jsx>{`
@@ -506,24 +649,60 @@ export default function ChanukahPage() {
           cursor: pointer;
           box-shadow: 0 0 24px rgba(255, 190, 100, 0.25);
         }
-        .sheet-backdrop {
-          position: fixed;
-          inset: 0;
-          background: rgba(10, 6, 3, 0.7);
+        .stage {
+          width: 100%;
           display: flex;
-          align-items: flex-end;
-          justify-content: center;
-          z-index: 10;
+          flex-direction: column;
+          align-items: center;
+          z-index: 1;
         }
-        .sheet {
-          position: relative;
-          width: min(600px, 100%);
-          max-height: 85vh;
+        .actions { display: flex; gap: 10px; align-items: center; margin-bottom: 22px; z-index: 1; }
+        .actions .blessings-btn { margin-bottom: 0; }
+        .music-btn {
+          width: 48px;
+          height: 48px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 220, 160, 0.45);
+          background: rgba(255, 220, 160, 0.12);
+          color: #f4e4c6;
+          font-size: 1rem;
+          cursor: pointer;
+        }
+        .blessings-panel {
+          position: fixed;
+          z-index: 10;
+          background: rgba(36, 22, 12, 0.96);
           overflow-y: auto;
-          background: #2a1a0e;
-          border-top: 1px solid rgba(255, 220, 160, 0.3);
-          border-radius: 18px 18px 0 0;
-          padding: 28px 22px 32px;
+        }
+        .sheet { position: relative; padding: 52px 22px 32px; }
+        /* Phone: chanukiah on top, blessings on the bottom half */
+        @media (max-width: 759px) {
+          .blessings-panel {
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 50vh;
+            border-top: 1px solid rgba(255, 220, 160, 0.3);
+            border-radius: 18px 18px 0 0;
+          }
+          .split { padding-bottom: 52vh; }
+          .split .menorah { width: auto; max-width: 100%; max-height: 30vh; }
+          .split h1 { font-size: 1.3rem; margin: 4px 0; }
+          .split .hint { font-size: 1rem; margin: 4px 0 10px; }
+          .split .styles { display: none; }
+          .split .actions { margin-bottom: 8px; }
+          .split .he { font-size: 1.25rem; }
+        }
+        /* Wider screens: chanukiah on the left, blessings on the right */
+        @media (min-width: 760px) {
+          .blessings-panel {
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 42%;
+            border-left: 1px solid rgba(255, 220, 160, 0.3);
+          }
+          .split .stage { width: 58%; align-self: flex-start; }
         }
         .close {
           position: absolute;
