@@ -560,6 +560,7 @@ export default function ChanukahPage() {
   const myTonight = others.filter((o) => o.mine && o.night === tonight);
   const myLatest = myTonight[myTonight.length - 1];
   const fieldEmpty = others.length === 0;
+  const myCardLit: Lit = myLatest ?? { id: 'mine-preview', night: tonight, style: styleIdx, metal: metalIdx, colors, at: 0 };
   const myCard = viewing && n > 0 && (
     <button
       className={`my-corner ${fieldEmpty ? 'centered' : ''}`}
@@ -569,11 +570,7 @@ export default function ChanukahPage() {
       <span className="my-label">{myLatest ? 'Yours tonight' : 'Your chanukiah'}</span>
       <span className="my-art">
         <span className="mini-glow" style={{ opacity: myLatest ? 1 : 0.35 }} />
-        <MiniChanukiah
-          lit={myLatest ?? { id: 'mine-preview', night: tonight, style: styleIdx, metal: metalIdx, colors, at: 0 }}
-          unlit={!myLatest}
-          bodyOpacity={0.95}
-        />
+        <MiniChanukiah lit={myCardLit} unlit={!myLatest} bodyOpacity={0.95} />
       </span>
       <span className="my-cta">{myLatest ? 'Light another' : 'Tap to light'}</span>
     </button>
@@ -754,8 +751,14 @@ export default function ChanukahPage() {
             </div>
           )}
           <div className="field-actions">
-            <button className="blessings-btn" onClick={lightAnother}>
-              {others.some((o) => o.mine && o.night === tonight) ? 'Light another' : 'Light yours'}
+            {/* phones: their own chanukiah right next to the button (in the middle instead when the field is empty) */}
+            {!fieldEmpty && (
+              <button className="btn-thumb" onClick={lightAnother} aria-label="Your chanukiah" title="Your chanukiah">
+                <MiniChanukiah lit={myCardLit} unlit={!myLatest} bodyOpacity={0.95} />
+              </button>
+            )}
+            <button className="blessings-btn light-btn" onClick={lightAnother}>
+              {myLatest ? 'Light another' : 'Light yours'}
             </button>
             <button
               className="music-btn"
@@ -928,6 +931,7 @@ export default function ChanukahPage() {
           padding: 64px 12px 40px;
           position: relative;
           overflow-x: hidden;
+          overflow-x: clip; /* clip, not hidden: stops the page from becoming its own sideways-scrolling box */
           user-select: none;
           text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
         }
@@ -1048,6 +1052,43 @@ export default function ChanukahPage() {
         .field-view { padding-top: 150px; }
         @media (min-width: 760px) { .field-view { padding-top: 0; } }
         .field-actions .blessings-btn { margin-bottom: 0; }
+        .light-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-thumb { display: none; }
+        /* Phone: one sticky bar at the bottom (thumb reach) with their chanukiah inside the main button */
+        @media (max-width: 759px) {
+          .my-corner { display: none; }
+          .my-corner.centered { display: flex; }
+          .field-view { padding-top: 40px; }
+          .field-view { padding-bottom: 110px; }
+          .field-actions {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 8;
+            margin: 0;
+            padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+            justify-content: center;
+            background: rgba(29, 18, 10, 0.92);
+            border-top: 1px solid rgba(255, 220, 160, 0.25);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+          }
+          .light-btn { flex: 1; max-width: 300px; height: 60px; }
+          .btn-thumb {
+            display: block;
+            width: 72px;
+            height: 60px;
+            flex-shrink: 0;
+            padding: 4px 6px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 220, 160, 0.55);
+            background: rgba(36, 22, 12, 0.95);
+            box-shadow: 0 0 16px rgba(255, 190, 100, 0.3);
+            cursor: pointer;
+          }
+          .field-actions .music-btn { width: 52px; height: 52px; flex-shrink: 0; }
+        }
         .count { z-index: 1; margin: 0; min-height: 1.2em; font-size: 0.95rem; opacity: 0.8; }
         .menorah { transition: opacity 0.8s, transform 0.8s; }
         .menorah.leaving { opacity: 0; transform: scale(0.4) translateY(-60px); }
