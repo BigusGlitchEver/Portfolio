@@ -1,0 +1,13 @@
+{
+  "name": "Light the Chanukiah",
+  "short_name": "Chanukiah",
+  "start_url": "/chanukah",
+  "scope": "/chanukah",
+  "display": "standalone",
+  "background_color": "#1d120a",
+  "theme_color": "#1d120a",
+  "icons": [
+    { "src": "/chanukah/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/chanukah/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

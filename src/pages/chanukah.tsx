@@ -20,24 +20,61 @@ type Style = {
   name: string;
   cups: Pt[]; // 8 candle cups, left to right as the viewer sees them
   shamash: Pt;
-  body: JSX.Element;
+  body: (m: Metal) => JSX.Element;
 };
 
-const BRASS = '#c99a4a';
-const BRASS_DARK = '#8a6528';
+type Metal = { name: string; main: string; dark: string; inner: string };
+const METALS: Metal[] = [
+  { name: 'Brass', main: '#c99a4a', dark: '#8a6528', inner: '#6e4f1f' },
+  { name: 'Silver', main: '#c9ccd1', dark: '#7d828a', inner: '#4d5258' },
+  { name: 'Gold', main: '#e8c25c', dark: '#a07a1e', inner: '#7a5a14' },
+  { name: 'Copper', main: '#c77a4e', dark: '#86482a', inner: '#5e321d' },
+];
+// Candle paint colors. Each candle can be any of these.
+const CANDLE_COLORS = [
+  { name: 'White', hex: '#f3ead8' },
+  { name: 'Light blue', hex: '#a9d0f5' },
+  { name: 'Blue', hex: '#4f86d9' },
+  { name: 'Red', hex: '#d9534f' },
+  { name: 'Orange', hex: '#f0a35e' },
+  { name: 'Yellow', hex: '#f2d66b' },
+  { name: 'Green', hex: '#7cc46d' },
+  { name: 'Purple', hex: '#9b7fe0' },
+  { name: 'Pink', hex: '#ef8fb5' },
+  { name: 'Silver', hex: '#c9ccd1' },
+];
+const candleHex = (c: number | undefined) => (CANDLE_COLORS[c ?? 0] ?? CANDLE_COLORS[0]).hex;
+const ALL_WHITE = Array(8).fill(0) as number[];
+
+function ChanukiahIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+      <path d="M4 8a8 8 0 0 0 16 0M8 8a4 4 0 0 0 8 0M12 6v14M9 20h6" />
+      <path d="M12 3.2v1.3" />
+    </svg>
+  );
+}
+function CandleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
+      <rect x="9" y="10" width="6" height="11" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M12 3c2 2.2 2 4 0 5.5C10 7 10 5.2 12 3Z" fill="#ffcf6b" />
+    </svg>
+  );
+}
 
 const STYLES: Style[] = [
   {
     name: 'Classic branches',
     cups: [40, 80, 120, 160, 240, 280, 320, 360].map((x) => ({ x, y: 120 })),
     shamash: { x: 200, y: 92 },
-    body: (
-      <g fill="none" stroke={BRASS} strokeWidth={7} strokeLinecap="round">
+    body: (m) => (
+      <g fill="none" stroke={m.main} strokeWidth={7} strokeLinecap="round">
         {[1, 2, 3, 4].map((k) => (
           <path key={k} d={`M ${200 - 40 * k} 120 A ${40 * k} ${40 * k} 0 0 0 ${200 + 40 * k} 120`} />
         ))}
         <line x1={200} y1={92} x2={200} y2={282} />
-        <path d="M 150 296 Q 200 266 250 296 Z" fill={BRASS} stroke={BRASS_DARK} strokeWidth={2} />
+        <path d="M 150 296 Q 200 266 250 296 Z" fill={m.main} stroke={m.dark} strokeWidth={2} />
       </g>
     ),
   },
@@ -45,13 +82,13 @@ const STYLES: Style[] = [
     name: 'Straight row',
     cups: Array.from({ length: 8 }, (_, i) => ({ x: 30 + i * 40, y: 170 })),
     shamash: { x: 366, y: 120 },
-    body: (
-      <g stroke={BRASS_DARK} strokeWidth={2}>
-        <rect x={14} y={170} width={320} height={14} rx={6} fill={BRASS} />
-        <rect x={352} y={120} width={28} height={64} rx={6} fill={BRASS} />
-        <rect x={60} y={184} width={10} height={90} fill={BRASS} />
-        <rect x={290} y={184} width={10} height={90} fill={BRASS} />
-        <rect x={40} y={272} width={280} height={14} rx={6} fill={BRASS} />
+    body: (m) => (
+      <g stroke={m.dark} strokeWidth={2} fill={m.main}>
+        <rect x={14} y={170} width={320} height={14} rx={6} />
+        <rect x={352} y={120} width={28} height={64} rx={6} />
+        <rect x={60} y={184} width={10} height={90} />
+        <rect x={290} y={184} width={10} height={90} />
+        <rect x={40} y={272} width={280} height={14} rx={6} />
       </g>
     ),
   },
@@ -59,12 +96,12 @@ const STYLES: Style[] = [
     name: 'Wall plaque',
     cups: Array.from({ length: 8 }, (_, i) => ({ x: 52 + i * 42.3, y: 236 })),
     shamash: { x: 200, y: 140 },
-    body: (
-      <g stroke={BRASS_DARK} strokeWidth={2}>
-        <path d="M 22 290 L 22 150 Q 200 40 378 150 L 378 290 Z" fill={BRASS} opacity={0.9} />
-        <path d="M 40 280 L 40 160 Q 200 66 360 160 L 360 280 Z" fill="#6e4f1f" opacity={0.55} />
-        <rect x={180} y={140} width={40} height={10} rx={4} fill={BRASS} />
-        <rect x={28} y={236} width={344} height={14} rx={5} fill={BRASS} />
+    body: (m) => (
+      <g stroke={m.dark} strokeWidth={2} fill={m.main}>
+        <path d="M 22 290 L 22 150 Q 200 40 378 150 L 378 290 Z" opacity={0.9} />
+        <path d="M 40 280 L 40 160 Q 200 66 360 160 L 360 280 Z" fill={m.inner} opacity={0.55} />
+        <rect x={180} y={140} width={40} height={10} rx={4} />
+        <rect x={28} y={236} width={344} height={14} rx={5} />
       </g>
     ),
   },
@@ -99,58 +136,95 @@ function Candle({ base, lit, color = '#f3ead8', flameScale = 1 }: { base: Pt; li
   );
 }
 
-/* Gentle background music, made in the browser (no audio files):
-   a soft drone with a slow plucked melody in the Ahava Rabbah mode on D. */
+/* Gentle background music, made in the browser (no audio files): an original, slow
+   melody in the Ahava Rabbah mode on D, with a soft rolling accompaniment and a low drone.
+   It plays a 4-phrase tune on a loop at a steady pace so it flows. */
+const BPM = 66;
+const BEAT = 60 / BPM;
+const D4 = 293.66;
+const DEG = [0, 1, 4, 5, 7, 8, 10, 12]; // D Eb F# G A Bb C D
+
+// Melody as [scale degree, beats]
+const TUNE: [number, number][] = [
+  [4, 1], [5, 1], [4, 1], [3, 1], [2, 1], [3, 0.5], [2, 0.5], [1, 1], [0, 1],
+  [2, 1], [3, 1], [4, 2], [5, 1], [4, 1], [3, 1], [2, 1],
+  [4, 1], [6, 1], [5, 1], [4, 1], [3, 1.5], [2, 0.5], [3, 1], [4, 1],
+  [5, 1], [4, 1], [3, 1], [2, 1], [1, 1.5], [2, 0.5], [0, 2],
+];
+// One chord every 2 beats, as semitones above D
+const CHORD = { D: [0, 7, 16, 7], Gm: [-7, 5, 12, 5], Cm: [-2, 5, 13, 5], Eb: [1, 8, 13, 8] };
+const CHORDS: (keyof typeof CHORD)[] = [
+  'D', 'Gm', 'D', 'D',
+  'D', 'D', 'Gm', 'D',
+  'Cm', 'Cm', 'Gm', 'D',
+  'Gm', 'D', 'Eb', 'D',
+];
+const LOOP_BEATS = 32;
+
 class MoodMusic {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private bus: GainNode | null = null;
+  private vibrato: GainNode | null = null;
   private drones: OscillatorNode[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
-  private nextAt = 0;
-  private step = 0;
+  private loopStart = 0;
+  private scheduledUntil = 0;
   playing = false;
 
-  // D Eb F# G A Bb C, over two octaves
-  private scale = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19];
-
-  start() {
-    if (this.playing) return;
+  // Returns true if sound is running. Browsers may block sound until the first tap.
+  async start(): Promise<boolean> {
+    if (this.playing) return true;
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
-      this.bus = this.ctx.createGain();
-      const delay = this.ctx.createDelay();
-      delay.delayTime.value = 0.45;
-      const feedback = this.ctx.createGain();
-      feedback.gain.value = 0.35;
-      const wet = this.ctx.createGain();
-      wet.gain.value = 0.3;
-      this.bus.connect(this.master);
-      this.bus.connect(delay);
+      const ctx = (this.ctx = new AC());
+      this.master = ctx.createGain();
+      this.master.connect(ctx.destination);
+      this.bus = ctx.createGain();
+      const delay = ctx.createDelay();
+      delay.delayTime.value = BEAT * 0.75;
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.25;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.22;
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.value = 2200;
+      this.bus.connect(tone).connect(this.master);
+      tone.connect(delay);
       delay.connect(feedback).connect(delay);
       delay.connect(wet).connect(this.master);
+      // shared gentle vibrato for the melody
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 4.8;
+      this.vibrato = ctx.createGain();
+      this.vibrato.gain.value = 7; // cents
+      lfo.connect(this.vibrato);
+      lfo.start();
     }
     const ctx = this.ctx!;
-    ctx.resume();
-    this.master!.gain.cancelScheduledValues(ctx.currentTime);
-    this.master!.gain.setValueAtTime(0.0001, ctx.currentTime);
-    this.master!.gain.exponentialRampToValueAtTime(0.5, ctx.currentTime + 2);
+    try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]); } catch {}
+    if (ctx.state !== 'running') return false;
+    const now = ctx.currentTime;
+    this.master!.gain.cancelScheduledValues(now);
+    this.master!.gain.setValueAtTime(0.0001, now);
+    this.master!.gain.exponentialRampToValueAtTime(0.55, now + 2.5);
     this.drones = [73.42, 110].map((f) => {
       const o = ctx.createOscillator();
       o.type = 'sine';
       o.frequency.value = f;
       const g = ctx.createGain();
-      g.gain.value = 0.05;
+      g.gain.value = 0.045;
       o.connect(g).connect(this.master!);
       o.start();
       return o;
     });
-    this.nextAt = ctx.currentTime + 0.5;
+    this.loopStart = now + 0.4;
+    this.scheduledUntil = this.loopStart;
     this.playing = true;
-    this.timer = setInterval(() => this.schedule(), 200);
+    this.timer = setInterval(() => this.schedule(), 250);
+    this.schedule();
+    return true;
   }
 
   stop() {
@@ -159,42 +233,69 @@ class MoodMusic {
     this.playing = false;
     if (this.timer) clearInterval(this.timer);
     this.master!.gain.cancelScheduledValues(ctx.currentTime);
-    this.master!.gain.setValueAtTime(this.master!.gain.value, ctx.currentTime);
-    this.master!.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
+    this.master!.gain.setValueAtTime(Math.max(this.master!.gain.value, 0.0001), ctx.currentTime);
+    this.master!.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.8);
     const drones = this.drones;
-    setTimeout(() => drones.forEach((o) => o.stop()), 700);
+    setTimeout(() => drones.forEach((o) => o.stop()), 900);
   }
 
+  // Schedules whole loops a little ahead of time.
   private schedule() {
     const ctx = this.ctx!;
-    while (this.nextAt < ctx.currentTime + 0.6) {
-      if (Math.random() > 0.18) {
-        this.step = Math.min(this.scale.length - 1, Math.max(0, this.step + Math.floor(Math.random() * 5) - 2));
-        this.pluck(293.66 * Math.pow(2, this.scale[this.step] / 12), this.nextAt);
+    while (this.scheduledUntil < ctx.currentTime + 2) {
+      const t0 = this.scheduledUntil;
+      let beat = 0;
+      for (const [deg, len] of TUNE) {
+        this.sing(D4 * Math.pow(2, DEG[deg] / 12), t0 + beat * BEAT, len * BEAT);
+        beat += len;
       }
-      this.nextAt += 0.7 + Math.random() * 0.7;
+      CHORDS.forEach((name, c) => {
+        CHORD[name].forEach((semi, k) => {
+          this.pluck(146.83 * Math.pow(2, semi / 12), t0 + (c * 2 + k * 0.5) * BEAT);
+        });
+      });
+      this.scheduledUntil = t0 + LOOP_BEATS * BEAT;
     }
   }
 
+  // Smooth, connected melody note (slight overlap into the next one).
+  private sing(freq: number, t: number, dur: number) {
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.13, t + 0.08);
+    g.gain.setValueAtTime(0.13, t + dur * 0.85);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.6);
+    g.connect(this.bus!);
+    for (const [type, detune] of [['sine', 0], ['triangle', 4]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq;
+      o.detune.value = detune;
+      this.vibrato!.connect(o.detune);
+      o.connect(g);
+      o.start(t);
+      o.stop(t + dur + 0.7);
+    }
+  }
+
+  // Soft rolling accompaniment note.
   private pluck(freq: number, t: number) {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     o.type = 'triangle';
     o.frequency.value = freq;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 1800;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
-    o.connect(f).connect(g).connect(this.bus!);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    o.connect(g).connect(this.bus!);
     o.start(t);
-    o.stop(t + 2.7);
+    o.stop(t + 1.7);
   }
 }
 
-type Lit = { id: string; night: number; style: number; at: number; mine?: boolean };
+type Lit = { id: string; night: number; style: number; metal?: number; colors?: number[]; at: number; mine?: boolean };
 
 // Talks to /api/chanukiot (swapped for a pretend store in the chat preview).
 const api = {
@@ -202,11 +303,11 @@ const api = {
     const r = await fetch(`/api/chanukiot?night=${night}`);
     return r.ok ? (await r.json()).items : [];
   },
-  async add(night: number, style: number): Promise<Lit | null> {
+  async add(night: number, style: number, metal: number, colors: number[]): Promise<Lit | null> {
     const r = await fetch('/api/chanukiot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ night, style }),
+      body: JSON.stringify({ night, style, metal, colors }),
     });
     return r.ok ? (await r.json()).item : null;
   },
@@ -218,9 +319,9 @@ function MiniChanukiah({ lit }: { lit: Lit }) {
   const n = Math.min(Math.max(lit.night, 1), 8);
   return (
     <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" height="100%" overflow="visible">
-      <g opacity={0.45}>{st.body}</g>
+      <g opacity={0.45}>{st.body(METALS[lit.metal ?? 0] ?? METALS[0])}</g>
       {Array.from({ length: n }, (_, k) => 8 - n + k).map((i) => (
-        <Candle key={i} base={st.cups[i]} lit flameScale={1.8} color="#b8ad98" />
+        <Candle key={i} base={st.cups[i]} lit flameScale={1.8} color={candleHex(lit.colors?.[i])} />
       ))}
       <Candle base={st.shamash} lit flameScale={1.8} color="#b8ad98" />
     </svg>
@@ -260,6 +361,13 @@ const BLESSINGS = [
 export default function ChanukahPage() {
   const [night, setNight] = useState<number | null>(null);
   const [styleIdx, setStyleIdx] = useState(0);
+  const [metalIdx, setMetalIdx] = useState(0);
+  const [colors, setColors] = useState<number[]>(ALL_WHITE); // paint color of each of the 8 candles
+  const [brush, setBrush] = useState(3); // the color currently picked for painting
+  const [viewNight, setViewNight] = useState<number | null>(null); // which night's field is showing
+  const [bigText, setBigText] = useState(false);
+  const [shareNote, setShareNote] = useState('');
+
   const [shamashLit, setShamashLit] = useState(false);
   const [lit, setLit] = useState<Set<number>>(new Set());
   const [offset, setOffset] = useState<Pt>({ x: 0, y: 0 }); // shamash movement from home
@@ -269,37 +377,45 @@ export default function ChanukahPage() {
   const [showBlessings, setShowBlessings] = useState(false);
   const [others, setOthers] = useState<Lit[]>([]);
   const [leaving, setLeaving] = useState(false);
+  const [viewing, setViewing] = useState(false); // after lighting: show the whole field
+  const [newestMine, setNewestMine] = useState<string | null>(null);
   const [width, setWidth] = useState(400);
   const music = useRef<MoodMusic | null>(null);
-  const [musicOn, setMusicOn] = useState(true); // what the person wants
   const [musicPlaying, setMusicPlaying] = useState(false);
 
-  // Browsers only allow sound after a tap, so the music starts on the first touch.
+  // Music plays as soon as someone arrives. If the browser blocks sound until the
+  // person interacts, it starts on their first tap, click or key press instead.
+  const musicWanted = useRef(true);
   useEffect(() => {
-    const first = () => {
-      if (!music.current) music.current = new MoodMusic();
-      if (musicOn && !music.current.playing) {
-        music.current.start();
+    music.current = new MoodMusic();
+    let done = false;
+    const tryStart = async (e?: Event) => {
+      // a tap on the music button itself is handled by that button
+      if ((e?.target as Element | null)?.closest?.('.music-btn')) return;
+      if (done || !musicWanted.current || !music.current) return;
+      if (await music.current.start()) {
+        done = true;
         setMusicPlaying(true);
+        events.forEach((ev) => window.removeEventListener(ev, tryStart));
       }
     };
-    window.addEventListener('pointerdown', first, { once: true });
-    return () => window.removeEventListener('pointerdown', first);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const events = ['pointerdown', 'keydown', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, tryStart));
+    tryStart();
+    return () => events.forEach((ev) => window.removeEventListener(ev, tryStart));
   }, []);
   useEffect(() => () => music.current?.stop(), []);
 
-  function toggleMusic(e: React.MouseEvent) {
+  async function toggleMusic(e: React.MouseEvent) {
     e.stopPropagation();
     if (!music.current) music.current = new MoodMusic();
     if (music.current.playing) {
       music.current.stop();
-      setMusicOn(false);
+      musicWanted.current = false;
       setMusicPlaying(false);
     } else {
-      music.current.start();
-      setMusicOn(true);
-      setMusicPlaying(true);
+      musicWanted.current = true;
+      setMusicPlaying(await music.current.start());
     }
   }
 
@@ -317,17 +433,45 @@ export default function ChanukahPage() {
   }, []);
 
   const style = STYLES[styleIdx];
+  const metal = METALS[metalIdx];
+
+  // Larger text: remembered on this device.
+  useEffect(() => {
+    try { setBigText(localStorage.getItem('chanukah-big-text') === '1'); } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.style.fontSize = bigText ? '20px' : '';
+    try { localStorage.setItem('chanukah-big-text', bigText ? '1' : '0'); } catch {}
+    return () => { document.documentElement.style.fontSize = ''; };
+  }, [bigText]);
+
+  async function share() {
+    const url = `${window.location.origin}/chanukah`;
+    const data = { title: 'Light the Chanukiah', text: 'Light a chanukiah with us tonight 🕎', url };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else {
+        await navigator.clipboard.writeText(url);
+        setShareNote('Link copied');
+        setTimeout(() => setShareNote(''), 2500);
+      }
+    } catch {}
+  }
   const n = night !== null ? Math.min(Math.max(night, 1), 8) : 0;
   // Candles are placed from the right: night 1 uses the rightmost cup.
   const placed = useMemo(() => Array.from({ length: n }, (_, k) => 8 - n + k), [n]);
   const allLit = n > 0 && lit.size === n;
+  // Rule: candles are added from the right, but the newest (leftmost) is lit first, then moving right.
+  const nextCandle = placed.find((i) => !lit.has(i));
+  const tonight = night !== null ? Math.min(Math.max(night, 1), 8) : 0;
+  const shownNight = viewNight ?? tonight;
 
   // Load everyone's chanukiot for this night, and check for new ones every 20 seconds.
   useEffect(() => {
-    if (!n) return;
+    if (!shownNight) return;
     let alive = true;
     const load = () =>
-      api.list(n).then((items) => {
+      api.list(shownNight).then((items) => {
         if (!alive) return;
         setOthers((prev) => {
           const mine = new Set(prev.filter((p) => p.mine).map((p) => p.id));
@@ -337,34 +481,59 @@ export default function ChanukahPage() {
     load();
     const t = setInterval(load, 20_000);
     return () => { alive = false; clearInterval(t); };
-  }, [n]);
+  }, [shownNight]);
 
-  // When every candle is lit, save it and send it to the background, then set out a fresh one.
+  // When every candle is lit, save it, then show the whole field with theirs in it.
   useEffect(() => {
     if (!allLit) return;
     const t1 = setTimeout(async () => {
       setLeaving(true);
-      const saved = await api.add(n, styleIdx).catch(() => null);
-      const item: Lit = saved ?? { id: `local-${Date.now()}`, night: n, style: styleIdx, at: Date.now() };
-      setOthers((prev) => [...prev, { ...item, mine: true }]);
+      const saved = await api.add(n, styleIdx, metalIdx, colors).catch(() => null);
+      const item: Lit = saved ?? { id: `local-${Date.now()}`, night: n, style: styleIdx, metal: metalIdx, colors, at: Date.now() };
+      if (shownNight === n) setOthers((prev) => [...prev, { ...item, mine: true }]);
+      else setViewNight(null); // jump back to tonight so they see theirs join
+      setNewestMine(item.id);
       setTimeout(() => {
         reset();
         setLeaving(false);
+        setViewing(true);
+        window.scrollTo({ top: 0 });
       }, 900);
     }, 1800);
     return () => clearTimeout(t1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allLit]);
 
+  // Bring their newest chanukiah into view in the field.
+  useEffect(() => {
+    if (!viewing || !newestMine) return;
+    const t = setTimeout(() => {
+      document.querySelector(`[data-id="${newestMine}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [viewing, newestMine, others.length]);
+
+  function lightAnother() {
+    reset();
+    setViewNight(null);
+    setViewing(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   const cols = Math.max(3, Math.floor(width / CELL_W));
   const rows = Math.ceil(others.length / cols);
-  const FIELD_TOP = 130; // keeps the background clear of the title text
+  const FIELD_TOP = 170; // keeps the background clear of the title text
   const fieldH = FIELD_TOP + rows * CELL_H + 40;
 
   function reset() {
     setShamashLit(false);
     setLit(new Set());
     setOffset({ x: 0, y: 0 });
+  }
+
+  // Before lighting, tapping a candle paints it with the picked color.
+  function paint(i: number) {
+    setColors((c) => c.map((v, k) => (k === i ? brush : v)));
   }
 
   function lightShamash() {
@@ -380,7 +549,7 @@ export default function ChanukahPage() {
   };
 
   function tapCandle(i: number) {
-    if (!shamashLit || lit.has(i) || busy.current || dragging) return;
+    if (!shamashLit || i !== nextCandle || busy.current || dragging) return;
     busy.current = true;
     setOffset(reachFor(i));
     setTimeout(() => {
@@ -414,10 +583,9 @@ export default function ChanukahPage() {
     const o = { x: p.x - dragStart.current.x, y: p.y - dragStart.current.y };
     setOffset(o);
     const flame = { x: wick(style.shamash).x + o.x, y: wick(style.shamash).y + o.y };
-    for (const i of placed) {
-      if (lit.has(i)) continue;
-      const w = wick(style.cups[i]);
-      if (Math.hypot(flame.x - w.x, flame.y - w.y) < 16) setLit((s) => new Set(s).add(i));
+    if (nextCandle !== undefined) {
+      const w = wick(style.cups[nextCandle]);
+      if (Math.hypot(flame.x - w.x, flame.y - w.y) < 16) setLit((s) => new Set(s).add(nextCandle));
     }
   }
   function onShamashUp() {
@@ -439,10 +607,32 @@ export default function ChanukahPage() {
         <title>Light the Chanukiah</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
+        <meta name="theme-color" content="#1d120a" />
+        <link rel="manifest" href="/chanukah/manifest.webmanifest" />
+        <link rel="apple-touch-icon" href="/chanukah/icon-180.png" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Chanukiah" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta property="og:title" content="Light the Chanukiah with us" />
+        <meta property="og:description" content="Light your chanukiah and see everyone else’s glowing tonight." />
+        <meta property="og:image" content="https://www.bigusdesign.com/chanukah/share.png" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:url" content="https://www.bigusdesign.com/chanukah" />
+        <meta property="og:type" content="website" />
+        <meta name="twitter:card" content="summary_large_image" />
       </Head>
+
+      <div className="top-tools">
+        <button onClick={() => setBigText(!bigText)} aria-label="Text size" className={bigText ? 'on' : ''}>
+          <span style={{ fontSize: '0.8em' }}>A</span><span style={{ fontSize: '1.15em' }}>A</span>
+        </button>
+        <button onClick={share}>{shareNote || 'Share'}</button>
+      </div>
 
       <div className="glow" style={{ opacity: glow }} />
 
+      {!viewing && (
       <div className="field" style={{ height: fieldH }} aria-hidden>
         {others.map((o, i) => {
           const r = hash(o.id);
@@ -462,10 +652,63 @@ export default function ChanukahPage() {
           );
         })}
       </div>
+      )}
 
+      {viewing && (
+        <section className="field-view">
+          <h1>{`Night ${n} of Chanukah`}</h1>
+          <p className="count">
+            {shownNight === tonight
+              ? `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit tonight`
+              : others.length === 0
+              ? `No chanukiot were lit on night ${shownNight}`
+              : `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit on night ${shownNight}`}
+          </p>
+          {shownNight === tonight && <p className="note">Yours is glowing here with everyone else’s</p>}
+          <div className="field-grid">
+            {others.map((o) => {
+              const r = hash(o.id);
+              return (
+                <div
+                  key={o.id}
+                  data-id={o.id}
+                  className={`mini big ${o.mine ? 'mine' : ''} ${o.id === newestMine ? 'newest' : ''}`}
+                  style={{ transform: `translate(${(r - 0.5) * 16}px, ${(hash(o.id + 'y') - 0.5) * 18}px)` }}
+                >
+                  <div className="mini-glow" />
+                  <MiniChanukiah lit={o} />
+                </div>
+              );
+            })}
+          </div>
+          {tonight > 1 && (
+            <div className="nights">
+              <span>See night</span>
+              {Array.from({ length: tonight }, (_, k) => k + 1).map((k) => (
+                <button key={k} className={k === shownNight ? 'on' : ''} onClick={() => setViewNight(k === tonight ? null : k)}>{k}</button>
+              ))}
+            </div>
+          )}
+          <div className="field-actions">
+            <button className="blessings-btn" onClick={lightAnother}>Light another</button>
+            <button
+              className="music-btn"
+              onClick={toggleMusic}
+              aria-label={musicPlaying ? 'Pause music' : 'Play music'}
+              title={musicPlaying ? 'Pause music' : 'Play music'}
+            >
+              {musicPlaying ? '❚❚' : '▶'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {!viewing && (
       <div className="stage">
       <p className="count">
-        {others.length > 0 && `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit tonight`}
+        {others.length === 0 && shownNight !== tonight && `No chanukiot were lit on night ${shownNight}`}
+        {others.length > 0 &&
+          `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit ${shownNight === tonight ? 'tonight' : `on night ${shownNight}`}`}
       </p>
 
       <header>
@@ -488,16 +731,20 @@ export default function ChanukahPage() {
           </radialGradient>
         </defs>
 
-        {style.body}
+        {style.body(metal)}
 
         {style.cups.map((c, i) => (
-          <rect key={`cup${i}`} x={c.x - 11} y={c.y - 4} width={22} height={9} rx={3} fill={BRASS} stroke={BRASS_DARK} />
+          <rect key={`cup${i}`} x={c.x - 11} y={c.y - 4} width={22} height={9} rx={3} fill={metal.main} stroke={metal.dark} />
         ))}
-        <rect x={shamashBase.x - 11} y={shamashBase.y - 4} width={22} height={9} rx={3} fill={BRASS} stroke={BRASS_DARK} />
+        <rect x={shamashBase.x - 11} y={shamashBase.y - 4} width={22} height={9} rx={3} fill={metal.main} stroke={metal.dark} />
 
         {placed.map((i) => (
-          <g key={`c${i}`} onClick={() => tapCandle(i)} className={shamashLit && !lit.has(i) ? 'tappable' : ''}>
-            <Candle base={style.cups[i]} lit={lit.has(i)} />
+          <g
+            key={`c${i}`}
+            onClick={() => (shamashLit ? tapCandle(i) : paint(i))}
+            className={shamashLit ? (i === nextCandle ? 'tappable next' : '') : 'paintable'}
+          >
+            <Candle base={style.cups[i]} lit={lit.has(i)} color={candleHex(colors[i])} />
             {/* larger invisible tap target */}
             <rect x={style.cups[i].x - 18} y={style.cups[i].y - CANDLE_H - 26} width={36} height={CANDLE_H + 30} fill="transparent" />
           </g>
@@ -514,12 +761,36 @@ export default function ChanukahPage() {
         </g>
       </svg>
 
+      {!shamashLit && (
+        <div className="paint-row">
+          <span className="row-icon" title="Candle colors"><CandleIcon /></span>
+          <div className="palette" role="radiogroup" aria-label="Candle color">
+            {CANDLE_COLORS.map((c, i) => (
+              <button
+                key={c.name}
+                role="radio"
+                aria-checked={i === brush}
+                title={c.name}
+                aria-label={c.name}
+                className={i === brush ? 'on' : ''}
+                style={{ background: c.hex }}
+                onClick={() => setBrush(i)}
+              />
+            ))}
+          </div>
+          <button className="paint-all" onClick={() => setColors(Array(8).fill(brush))}>Paint all</button>
+          <p className="paint-help">Pick a color, then tap a candle to paint it</p>
+        </div>
+      )}
+
       <p className="hint">
         {!shamashLit
           ? 'Tap the shamash to light it'
           : allLit
           ? 'Chag Sameach! Your chanukiah is joining the others.'
-          : 'Tap each candle, or drag the shamash to them'}
+          : lit.size === 0
+          ? 'Start with the newest candle, on the left. Tap it, or drag the shamash to it.'
+          : 'Now the next one to the right'}
       </p>
 
       <div className="actions">
@@ -542,9 +813,28 @@ export default function ChanukahPage() {
         <button aria-label="Next chanukiah" onClick={() => { setStyleIdx((styleIdx + 1) % STYLES.length); reset(); }}>›</button>
       </nav>
 
+      <div className="options">
+        <div className="swatches" aria-label="Chanukiah color">
+          <span className="row-icon" title="Chanukiah color"><ChanukiahIcon /></span>
+          {METALS.map((m, i) => (
+            <button key={m.name} title={m.name} aria-label={m.name} className={i === metalIdx ? 'on' : ''}
+              style={{ background: `linear-gradient(135deg, ${m.main}, ${m.dark})` }} onClick={() => setMetalIdx(i)} />
+          ))}
+        </div>
+        {tonight > 1 && (
+          <div className="nights">
+            <span>See night</span>
+            {Array.from({ length: tonight }, (_, k) => k + 1).map((k) => (
+              <button key={k} className={k === shownNight ? 'on' : ''} onClick={() => setViewNight(k === tonight ? null : k)}>{k}</button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {showBlessings && (
+      </div>
+      )}
+
+      {showBlessings && !viewing && (
         <aside className="blessings-panel">
           <div className="sheet">
             <button className="close" aria-label="Close blessings" onClick={() => setShowBlessings(false)}>×</button>
@@ -569,10 +859,11 @@ export default function ChanukahPage() {
           display: flex;
           flex-direction: column;
           align-items: center;
-          padding: 24px 12px 40px;
+          padding: 64px 12px 40px;
           position: relative;
           overflow-x: hidden;
           user-select: none;
+          text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
         }
         .glow {
           position: absolute;
@@ -616,6 +907,42 @@ export default function ChanukahPage() {
         @keyframes arrive {
           from { opacity: 0; transform: scale(2.2) translateY(-40px); }
         }
+        .field-view {
+          z-index: 1;
+          width: 100%;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          text-align: center;
+          animation: fade-in 0.8s ease-out;
+        }
+        @keyframes fade-in { from { opacity: 0; } }
+        .field-grid {
+          flex: 1;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          align-content: center;
+          gap: 18px 22px;
+          max-width: 980px;
+          min-height: 50vh;
+          padding: 30px 8px 40px;
+        }
+        .mini.big { position: relative; width: 104px; height: 84px; opacity: 0.9; }
+        .mini.big.mine { opacity: 1; }
+        .mini.newest { animation: arrive 1.2s ease-out; }
+        .mini.newest .mini-glow { background: radial-gradient(circle, rgba(255, 200, 110, 0.5) 0%, rgba(255, 160, 70, 0) 60%); }
+        .field-actions {
+          position: sticky;
+          bottom: 18px;
+          display: flex;
+          gap: 10px;
+          align-items: center;
+          margin-top: 20px;
+        }
+        .field-view .nights { margin-top: 8px; }
+        .field-actions .blessings-btn { margin-bottom: 0; }
         .count { z-index: 1; margin: 0; min-height: 1.2em; font-size: 0.95rem; opacity: 0.8; }
         .menorah { transition: opacity 0.8s, transform 0.8s; }
         .menorah.leaving { opacity: 0; transform: scale(0.4) translateY(-60px); }
@@ -689,7 +1016,7 @@ export default function ChanukahPage() {
           .split .menorah { width: auto; max-width: 100%; max-height: 30vh; }
           .split h1 { font-size: 1.3rem; margin: 4px 0; }
           .split .hint { font-size: 1rem; margin: 4px 0 10px; }
-          .split .styles { display: none; }
+          .split .styles, .split .options { display: none; }
           .split .actions { margin-bottom: 8px; }
           .split .he { font-size: 1.25rem; }
         }
@@ -703,6 +1030,7 @@ export default function ChanukahPage() {
             border-left: 1px solid rgba(255, 220, 160, 0.3);
           }
           .split .stage { width: 58%; align-self: flex-start; }
+          .split .top-tools { right: calc(42% + 12px); }
         }
         .close {
           position: absolute;
@@ -716,6 +1044,78 @@ export default function ChanukahPage() {
           border: none;
           cursor: pointer;
         }
+        .top-tools { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 5; }
+        .top-tools button {
+          height: 40px;
+          min-width: 44px;
+          padding: 0 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 220, 160, 0.35);
+          background: rgba(29, 18, 10, 0.7);
+          color: #f4e4c6;
+          font: inherit;
+          font-size: 0.95rem;
+          cursor: pointer;
+        }
+        .top-tools button.on { background: rgba(226, 183, 101, 0.25); }
+        .options { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 16px; z-index: 1; }
+        .swatches { display: flex; gap: 10px; }
+        .swatches button {
+          width: 34px;
+          height: 34px;
+          border-radius: 999px;
+          border: 2px solid transparent;
+          cursor: pointer;
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+        }
+        .swatches { align-items: center; }
+        .row-icon { display: inline-flex; color: #e2b765; opacity: 0.9; margin-right: 4px; }
+        .paint-row {
+          z-index: 1;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: center;
+          gap: 8px 10px;
+          margin: 2px 0 4px;
+          max-width: 560px;
+        }
+        .palette { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+        .palette button {
+          width: 26px;
+          height: 34px;
+          border-radius: 7px;
+          border: 2px solid transparent;
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+          cursor: pointer;
+        }
+        .palette button.on { border-color: #fff4dc; transform: translateY(-4px); box-shadow: 0 0 12px rgba(255, 220, 150, 0.6); }
+        .paint-all {
+          height: 34px;
+          padding: 0 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 220, 160, 0.35);
+          background: rgba(29, 18, 10, 0.85);
+          color: #f4e4c6;
+          font: inherit;
+          font-size: 0.85rem;
+          cursor: pointer;
+        }
+        .paint-help { flex-basis: 100%; text-align: center; margin: 0; font-size: 0.85rem; opacity: 0.7; }
+        .swatches button.on { border-color: #f4e4c6; }
+        .nights { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; font-size: 0.9rem; opacity: 0.9; }
+        .nights span { margin-right: 4px; }
+        .nights button {
+          width: 34px;
+          height: 34px;
+          border-radius: 8px;
+          border: 1px solid rgba(255, 220, 160, 0.35);
+          background: rgba(255, 220, 160, 0.08);
+          color: #f4e4c6;
+          font: inherit;
+          cursor: pointer;
+        }
+        .nights button.on { background: #e2b765; color: #1d120a; }
         .blessing { margin: 0 0 26px; }
         .blessing:last-child { margin-bottom: 0; }
         .first-night { margin: 0 0 6px; font-size: 0.85rem; letter-spacing: 0.06em; text-transform: uppercase; color: #e2b765; }
@@ -726,6 +1126,26 @@ export default function ChanukahPage() {
       <style jsx global>{`
         .tappable { cursor: pointer; animation: beckon 1.6s ease-in-out infinite; }
         @keyframes beckon { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        .paintable { cursor: pointer; }
+        .paintable rect:first-child { transition: fill 0.25s; }
+        .tappable.next rect:first-child { filter: drop-shadow(0 0 6px rgba(255, 210, 120, 0.9)); }
+
+        /* Hover and press feedback, so everything feels alive */
+        .page button { transition: transform 0.15s ease, background-color 0.2s, box-shadow 0.2s, border-color 0.2s, filter 0.2s; }
+        .page button:active { transform: scale(0.94); }
+        .menorah g { transition: filter 0.2s; }
+        @media (hover: hover) {
+          .page button:hover { transform: translateY(-2px); filter: brightness(1.12); box-shadow: 0 0 18px rgba(255, 200, 110, 0.35); border-color: rgba(255, 220, 160, 0.7); }
+          .page button:active { transform: scale(0.94); }
+          .swatches button:hover { transform: scale(1.15); }
+          .menorah g.paintable:hover rect:first-child { filter: drop-shadow(0 0 8px rgba(255, 240, 200, 0.9)); }
+          .palette button:hover { transform: translateY(-3px) scale(1.08); }
+          .menorah g.tappable:hover { filter: drop-shadow(0 0 10px rgba(255, 210, 120, 0.95)); }
+          .menorah g.next:hover rect:first-child { filter: drop-shadow(0 0 12px rgba(255, 220, 140, 1)); }
+          .menorah > g:last-of-type:hover { filter: drop-shadow(0 0 8px rgba(255, 220, 150, 0.8)); cursor: grab; }
+          .styles span { transition: color 0.2s; }
+          .styles:hover span { color: #ffe3ad; }
+        }
         .flame { animation: flicker 0.18s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: bottom center; }
         @keyframes flicker { from { opacity: 0.92; } to { opacity: 1; } }
       `}</style>
