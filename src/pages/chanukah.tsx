@@ -314,19 +314,35 @@ const api = {
 };
 
 // A small, fully lit chanukiah for the background field.
-function MiniChanukiah({ lit }: { lit: Lit }) {
+function MiniChanukiah({ lit, unlit = false, bodyOpacity = 0.45 }: { lit: Lit; unlit?: boolean; bodyOpacity?: number }) {
   const st = STYLES[lit.style] ?? STYLES[0];
   const n = Math.min(Math.max(lit.night, 1), 8);
   return (
     <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" height="100%" overflow="visible">
-      <g opacity={0.45}>{st.body(METALS[lit.metal ?? 0] ?? METALS[0])}</g>
+      <g opacity={bodyOpacity}>{st.body(METALS[lit.metal ?? 0] ?? METALS[0])}</g>
       {Array.from({ length: n }, (_, k) => 8 - n + k).map((i) => (
-        <Candle key={i} base={st.cups[i]} lit flameScale={1.8} color={candleHex(lit.colors?.[i])} />
+        <Candle key={i} base={st.cups[i]} lit={!unlit} flameScale={1.8} color={candleHex(lit.colors?.[i])} />
       ))}
-      <Candle base={st.shamash} lit flameScale={1.8} color="#b8ad98" />
+      <Candle base={st.shamash} lit={!unlit} flameScale={1.8} color="#e6dcc6" />
     </svg>
   );
 }
+
+// Remembered on this device: their chanukiah design, and which lit ones are theirs.
+const store = {
+  get<T>(key: string, fallback: T): T {
+    try {
+      const v = localStorage.getItem(key);
+      return v ? (JSON.parse(v) as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key: string, value: unknown) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  },
+};
+type Design = { style: number; metal: number; colors: number[] };
 
 // Same id always lands in the same spot: a loose grid with a little jitter.
 function hash(str: string) {
@@ -377,8 +393,10 @@ export default function ChanukahPage() {
   const [showBlessings, setShowBlessings] = useState(false);
   const [others, setOthers] = useState<Lit[]>([]);
   const [leaving, setLeaving] = useState(false);
-  const [viewing, setViewing] = useState(false); // after lighting: show the whole field
+  const [viewing, setViewing] = useState(true); // the field of everyone's chanukiot (also the first screen)
   const [newestMine, setNewestMine] = useState<string | null>(null);
+  const [mineIds, setMineIds] = useState<string[]>([]);
+  const [designLoaded, setDesignLoaded] = useState(false);
   const [width, setWidth] = useState(400);
   const music = useRef<MoodMusic | null>(null);
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -474,7 +492,7 @@ export default function ChanukahPage() {
       api.list(shownNight).then((items) => {
         if (!alive) return;
         setOthers((prev) => {
-          const mine = new Set(prev.filter((p) => p.mine).map((p) => p.id));
+          const mine = new Set([...prev.filter((p) => p.mine).map((p) => p.id), ...store.get<string[]>('chanukah-mine', [])]);
           return items.map((it) => (mine.has(it.id) ? { ...it, mine: true } : it));
         });
       }).catch(() => {});
@@ -493,6 +511,9 @@ export default function ChanukahPage() {
       if (shownNight === n) setOthers((prev) => [...prev, { ...item, mine: true }]);
       else setViewNight(null); // jump back to tonight so they see theirs join
       setNewestMine(item.id);
+      const ids = [...store.get<string[]>('chanukah-mine', []), item.id];
+      store.set('chanukah-mine', ids);
+      setMineIds(ids);
       setTimeout(() => {
         reset();
         setLeaving(false);
@@ -503,6 +524,21 @@ export default function ChanukahPage() {
     return () => clearTimeout(t1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allLit]);
+
+  // Load their saved design and their lit chanukiot from this device.
+  useEffect(() => {
+    const d = store.get<Design | null>('chanukah-design', null);
+    if (d) {
+      if (STYLES[d.style]) setStyleIdx(d.style);
+      if (METALS[d.metal]) setMetalIdx(d.metal);
+      if (Array.isArray(d.colors) && d.colors.length === 8) setColors(d.colors);
+    }
+    setMineIds(store.get<string[]>('chanukah-mine', []));
+    setDesignLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (designLoaded) store.set('chanukah-design', { style: styleIdx, metal: metalIdx, colors });
+  }, [designLoaded, styleIdx, metalIdx, colors]);
 
   // Bring their newest chanukiah into view in the field.
   useEffect(() => {
@@ -519,6 +555,29 @@ export default function ChanukahPage() {
     setViewing(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  // Their own chanukiah card: in the corner, or centered when the field is empty.
+  const myTonight = others.filter((o) => o.mine && o.night === tonight);
+  const myLatest = myTonight[myTonight.length - 1];
+  const fieldEmpty = others.length === 0;
+  const myCard = viewing && n > 0 && (
+    <button
+      className={`my-corner ${fieldEmpty ? 'centered' : ''}`}
+      onClick={lightAnother}
+      aria-label={myLatest ? 'Light another chanukiah' : 'Light your chanukiah'}
+    >
+      <span className="my-label">{myLatest ? 'Yours tonight' : 'Your chanukiah'}</span>
+      <span className="my-art">
+        <span className="mini-glow" style={{ opacity: myLatest ? 1 : 0.35 }} />
+        <MiniChanukiah
+          lit={myLatest ?? { id: 'mine-preview', night: tonight, style: styleIdx, metal: metalIdx, colors, at: 0 }}
+          unlit={!myLatest}
+          bodyOpacity={0.95}
+        />
+      </span>
+      <span className="my-cta">{myLatest ? 'Light another' : 'Tap to light'}</span>
+    </button>
+  );
 
   const cols = Math.max(3, Math.floor(width / CELL_W));
   const rows = Math.ceil(others.length / cols);
@@ -654,17 +713,22 @@ export default function ChanukahPage() {
       </div>
       )}
 
+
+      {!fieldEmpty && myCard}
+
       {viewing && (
-        <section className="field-view">
+        <section className={`field-view ${fieldEmpty ? 'empty' : ''}`}>
           <h1>{`Night ${n} of Chanukah`}</h1>
           <p className="count">
-            {shownNight === tonight
+            {shownNight === tonight && others.length === 0
+              ? 'Be the first to light tonight'
+              : shownNight === tonight
               ? `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit tonight`
               : others.length === 0
               ? `No chanukiot were lit on night ${shownNight}`
               : `${others.length} ${others.length === 1 ? 'chanukiah' : 'chanukiot'} lit on night ${shownNight}`}
           </p>
-          {shownNight === tonight && <p className="note">Yours is glowing here with everyone else’s</p>}
+          {fieldEmpty && myCard}
           <div className="field-grid">
             {others.map((o) => {
               const r = hash(o.id);
@@ -690,7 +754,9 @@ export default function ChanukahPage() {
             </div>
           )}
           <div className="field-actions">
-            <button className="blessings-btn" onClick={lightAnother}>Light another</button>
+            <button className="blessings-btn" onClick={lightAnother}>
+              {others.some((o) => o.mine && o.night === tonight) ? 'Light another' : 'Light yours'}
+            </button>
             <button
               className="music-btn"
               onClick={toggleMusic}
@@ -942,6 +1008,45 @@ export default function ChanukahPage() {
           margin-top: 20px;
         }
         .field-view .nights { margin-top: 8px; }
+        .my-corner {
+          position: fixed;
+          top: 10px;
+          left: 10px;
+          z-index: 6;
+          width: 132px;
+          padding: 8px 8px 10px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 2px;
+          border-radius: 16px;
+          border: 1px solid rgba(255, 220, 160, 0.55);
+          background: rgba(36, 22, 12, 0.88);
+          color: #f4e4c6;
+          font: inherit;
+          cursor: pointer;
+          box-shadow: 0 0 28px rgba(255, 190, 100, 0.35);
+          text-shadow: none;
+        }
+        .my-label { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: #e2b765; }
+        .my-art { position: relative; width: 112px; height: 88px; display: block; }
+        .my-art .mini-glow { width: 160px; height: 160px; }
+        .my-cta { font-size: 0.85rem; }
+        .my-corner.centered {
+          position: relative;
+          top: auto;
+          left: auto;
+          margin: 36px auto 0;
+          width: 200px;
+          padding: 12px 12px 16px;
+        }
+        .my-corner.centered .my-art { width: 176px; height: 138px; }
+        .my-corner.centered .my-art .mini-glow { width: 280px; height: 280px; }
+        .my-corner.centered .my-cta { font-size: 1.05rem; }
+        .field-view.empty .field-grid { display: none; }
+        .field-view.empty { padding-top: 40px; }
+        .field-view { padding-top: 150px; }
+        @media (min-width: 760px) { .field-view { padding-top: 0; } }
         .field-actions .blessings-btn { margin-bottom: 0; }
         .count { z-index: 1; margin: 0; min-height: 1.2em; font-size: 0.95rem; opacity: 0.8; }
         .menorah { transition: opacity 0.8s, transform 0.8s; }
