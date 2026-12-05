@@ -303,12 +303,14 @@ const api = {
     const r = await fetch(`/api/chanukiot?night=${night}`);
     return r.ok ? (await r.json()).items : [];
   },
-  async add(night: number, style: number, metal: number, colors: number[]): Promise<Lit | null> {
+  // Returns the saved chanukiah, 'already' if this phone already lit tonight, or null on error.
+  async add(night: number, style: number, metal: number, colors: number[], device: string): Promise<Lit | 'already' | null> {
     const r = await fetch('/api/chanukiot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ night, style, metal, colors }),
+      body: JSON.stringify({ night, style, metal, colors, device }),
     });
+    if (r.status === 409) return 'already';
     return r.ok ? (await r.json()).item : null;
   },
 };
@@ -343,6 +345,17 @@ const store = {
   },
 };
 type Design = { style: number; metal: number; colors: number[] };
+
+// A random id for this phone/browser, so each one lights one chanukiah per night.
+function deviceId(): string {
+  let id = store.get<string>('chanukah-device', '');
+  if (!/^[a-z0-9]{8,40}$/.test(id)) {
+    id = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 20);
+    store.set('chanukah-device', id);
+  }
+  return id;
+}
+const LIT_KEY = 'chanukah-lit-2026'; // nights this phone has lit
 
 // Same id always lands in the same spot: a loose grid with a little jitter.
 function hash(str: string) {
@@ -396,6 +409,7 @@ export default function ChanukahPage() {
   const [viewing, setViewing] = useState(true); // the field of everyone's chanukiot (also the first screen)
   const [newestMine, setNewestMine] = useState<string | null>(null);
   const [mineIds, setMineIds] = useState<string[]>([]);
+  const [litNights, setLitNights] = useState<number[]>([]);
   const [designLoaded, setDesignLoaded] = useState(false);
   const [width, setWidth] = useState(400);
   const music = useRef<MoodMusic | null>(null);
@@ -506,14 +520,19 @@ export default function ChanukahPage() {
     if (!allLit) return;
     const t1 = setTimeout(async () => {
       setLeaving(true);
-      const saved = await api.add(n, styleIdx, metalIdx, colors).catch(() => null);
-      const item: Lit = saved ?? { id: `local-${Date.now()}`, night: n, style: styleIdx, metal: metalIdx, colors, at: Date.now() };
-      if (shownNight === n) setOthers((prev) => [...prev, { ...item, mine: true }]);
-      else setViewNight(null); // jump back to tonight so they see theirs join
-      setNewestMine(item.id);
-      const ids = [...store.get<string[]>('chanukah-mine', []), item.id];
-      store.set('chanukah-mine', ids);
-      setMineIds(ids);
+      const saved = await api.add(n, styleIdx, metalIdx, colors, deviceId()).catch(() => null);
+      const nights = Array.from(new Set([...store.get<number[]>(LIT_KEY, []), n]));
+      store.set(LIT_KEY, nights);
+      setLitNights(nights);
+      if (saved !== 'already') {
+        const item: Lit = saved ?? { id: `local-${Date.now()}`, night: n, style: styleIdx, metal: metalIdx, colors, at: Date.now() };
+        if (shownNight === n) setOthers((prev) => [...prev, { ...item, mine: true }]);
+        else setViewNight(null); // jump back to tonight so they see theirs join
+        setNewestMine(item.id);
+        const ids = [...store.get<string[]>('chanukah-mine', []), item.id];
+        store.set('chanukah-mine', ids);
+        setMineIds(ids);
+      }
       setTimeout(() => {
         reset();
         setLeaving(false);
@@ -534,6 +553,7 @@ export default function ChanukahPage() {
       if (Array.isArray(d.colors) && d.colors.length === 8) setColors(d.colors);
     }
     setMineIds(store.get<string[]>('chanukah-mine', []));
+    setLitNights(store.get<number[]>(LIT_KEY, []));
     setDesignLoaded(true);
   }, []);
   useEffect(() => {
@@ -549,7 +569,14 @@ export default function ChanukahPage() {
     return () => clearTimeout(t);
   }, [viewing, newestMine, others.length]);
 
+  // Each phone lights one chanukiah per night. Once lit, these show theirs instead.
+  function showMine() {
+    setViewNight(null);
+    const id = myLatest?.id;
+    if (id) document.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
   function lightAnother() {
+    if (litTonight) return showMine();
     reset();
     setViewNight(null);
     setViewing(false);
@@ -559,20 +586,21 @@ export default function ChanukahPage() {
   // Their own chanukiah card: in the corner, or centered when the field is empty.
   const myTonight = others.filter((o) => o.mine && o.night === tonight);
   const myLatest = myTonight[myTonight.length - 1];
-  const fieldEmpty = others.length === 0;
+  const litTonight = !!myLatest || litNights.includes(tonight);
+  const fieldEmpty = others.length === 0 && !litTonight;
   const myCardLit: Lit = myLatest ?? { id: 'mine-preview', night: tonight, style: styleIdx, metal: metalIdx, colors, at: 0 };
   const myCard = viewing && n > 0 && (
     <button
       className={`my-corner ${fieldEmpty ? 'centered' : ''}`}
       onClick={lightAnother}
-      aria-label={myLatest ? 'Light another chanukiah' : 'Light your chanukiah'}
+      aria-label={litTonight ? 'Your chanukiah tonight' : 'Light your chanukiah'}
     >
       <span className="my-label">{myLatest ? 'Yours tonight' : 'Your chanukiah'}</span>
       <span className="my-art">
         <span className="mini-glow" style={{ opacity: myLatest ? 1 : 0.35 }} />
         <MiniChanukiah lit={myCardLit} unlit={!myLatest} bodyOpacity={0.95} />
       </span>
-      <span className="my-cta">{myLatest ? 'Light another' : 'Tap to light'}</span>
+      <span className="my-cta">{litTonight ? 'Lit tonight ✓' : 'Tap to light'}</span>
     </button>
   );
 
@@ -757,9 +785,14 @@ export default function ChanukahPage() {
                 <MiniChanukiah lit={myCardLit} unlit={!myLatest} bodyOpacity={0.95} />
               </button>
             )}
-            <button className="blessings-btn light-btn" onClick={lightAnother}>
-              {myLatest ? 'Light another' : 'Light yours'}
-            </button>
+            {litTonight ? (
+              <div className="lit-status" role="status">
+                <span>Lit tonight ✓</span>
+                <small>{tonight < 8 ? `Come back tomorrow for night ${tonight + 1}` : 'Chag Sameach!'}</small>
+              </div>
+            ) : (
+              <button className="blessings-btn light-btn" onClick={lightAnother}>Light yours</button>
+            )}
             <button
               className="music-btn"
               onClick={toggleMusic}
@@ -1052,6 +1085,21 @@ export default function ChanukahPage() {
         .field-view { padding-top: 150px; }
         @media (min-width: 760px) { .field-view { padding-top: 0; } }
         .field-actions .blessings-btn { margin-bottom: 0; }
+        .lit-status {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 52px;
+          padding: 6px 22px;
+          border-radius: 999px;
+          border: 1px solid rgba(226, 183, 101, 0.6);
+          background: rgba(226, 183, 101, 0.12);
+          color: #f4e4c6;
+          line-height: 1.25;
+        }
+        .lit-status span { font-size: 1.05rem; color: #ffe3ad; }
+        .lit-status small { font-size: 0.8rem; opacity: 0.8; }
         .light-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
         .btn-thumb { display: none; }
         /* Phone: one sticky bar at the bottom (thumb reach) with their chanukiah inside the main button */
@@ -1074,7 +1122,7 @@ export default function ChanukahPage() {
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
           }
-          .light-btn { flex: 1; max-width: 300px; height: 60px; }
+          .light-btn, .lit-status { flex: 1; max-width: 300px; height: 60px; }
           .btn-thumb {
             display: block;
             width: 72px;
