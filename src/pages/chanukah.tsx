@@ -1,5 +1,20 @@
 import Head from 'next/head';
+import type { GetServerSideProps } from 'next';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CANDLE_COLORS,
+  CANDLE_H,
+  Candle,
+  Flame,
+  METALS,
+  MiniChanukiah,
+  STYLES,
+  VIEW_H,
+  VIEW_W,
+  candleHex,
+  wick,
+} from '../components/chanukiah-art';
+import type { Lit, Metal, Pt, Style } from '../components/chanukiah-art';
 
 /* ------------------------------------------------------------------
    Chanukah — slice 1: one chanukiah, lit by tapping or dragging the shamash.
@@ -11,39 +26,6 @@ const FIRST_EVENING = { y: 2026, m: 11, d: 4 }; // month is 0-based
 // Evenings run from noon to noon, so lighting late at night still counts as that night.
 const NEW_NIGHT_HOUR = 12;
 
-const CANDLE_H = 42;
-const VIEW_W = 400;
-const VIEW_H = 320;
-
-type Pt = { x: number; y: number };
-type Style = {
-  name: string;
-  cups: Pt[]; // 8 candle cups, left to right as the viewer sees them
-  shamash: Pt;
-  body: (m: Metal) => JSX.Element;
-};
-
-type Metal = { name: string; main: string; dark: string; inner: string };
-const METALS: Metal[] = [
-  { name: 'Brass', main: '#c99a4a', dark: '#8a6528', inner: '#6e4f1f' },
-  { name: 'Silver', main: '#c9ccd1', dark: '#7d828a', inner: '#4d5258' },
-  { name: 'Gold', main: '#e8c25c', dark: '#a07a1e', inner: '#7a5a14' },
-  { name: 'Copper', main: '#c77a4e', dark: '#86482a', inner: '#5e321d' },
-];
-// Candle paint colors. Each candle can be any of these.
-const CANDLE_COLORS = [
-  { name: 'White', hex: '#f3ead8' },
-  { name: 'Light blue', hex: '#a9d0f5' },
-  { name: 'Blue', hex: '#4f86d9' },
-  { name: 'Red', hex: '#d9534f' },
-  { name: 'Orange', hex: '#f0a35e' },
-  { name: 'Yellow', hex: '#f2d66b' },
-  { name: 'Green', hex: '#7cc46d' },
-  { name: 'Purple', hex: '#9b7fe0' },
-  { name: 'Pink', hex: '#ef8fb5' },
-  { name: 'Silver', hex: '#c9ccd1' },
-];
-const candleHex = (c: number | undefined) => (CANDLE_COLORS[c ?? 0] ?? CANDLE_COLORS[0]).hex;
 const ALL_WHITE = Array(8).fill(0) as number[];
 
 function ChanukiahIcon() {
@@ -63,77 +45,10 @@ function CandleIcon() {
   );
 }
 
-const STYLES: Style[] = [
-  {
-    name: 'Classic branches',
-    cups: [40, 80, 120, 160, 240, 280, 320, 360].map((x) => ({ x, y: 120 })),
-    shamash: { x: 200, y: 92 },
-    body: (m) => (
-      <g fill="none" stroke={m.main} strokeWidth={7} strokeLinecap="round">
-        {[1, 2, 3, 4].map((k) => (
-          <path key={k} d={`M ${200 - 40 * k} 120 A ${40 * k} ${40 * k} 0 0 0 ${200 + 40 * k} 120`} />
-        ))}
-        <line x1={200} y1={92} x2={200} y2={282} />
-        <path d="M 150 296 Q 200 266 250 296 Z" fill={m.main} stroke={m.dark} strokeWidth={2} />
-      </g>
-    ),
-  },
-  {
-    name: 'Straight row',
-    cups: Array.from({ length: 8 }, (_, i) => ({ x: 30 + i * 40, y: 170 })),
-    shamash: { x: 366, y: 120 },
-    body: (m) => (
-      <g stroke={m.dark} strokeWidth={2} fill={m.main}>
-        <rect x={14} y={170} width={320} height={14} rx={6} />
-        <rect x={352} y={120} width={28} height={64} rx={6} />
-        <rect x={60} y={184} width={10} height={90} />
-        <rect x={290} y={184} width={10} height={90} />
-        <rect x={40} y={272} width={280} height={14} rx={6} />
-      </g>
-    ),
-  },
-  {
-    name: 'Wall plaque',
-    cups: Array.from({ length: 8 }, (_, i) => ({ x: 52 + i * 42.3, y: 236 })),
-    shamash: { x: 200, y: 140 },
-    body: (m) => (
-      <g stroke={m.dark} strokeWidth={2} fill={m.main}>
-        <path d="M 22 290 L 22 150 Q 200 40 378 150 L 378 290 Z" opacity={0.9} />
-        <path d="M 40 280 L 40 160 Q 200 66 360 160 L 360 280 Z" fill={m.inner} opacity={0.55} />
-        <rect x={180} y={140} width={40} height={10} rx={4} />
-        <rect x={28} y={236} width={344} height={14} rx={5} />
-      </g>
-    ),
-  },
-];
-
 function nightFor(now: Date): number {
   const start = new Date(FIRST_EVENING.y, FIRST_EVENING.m, FIRST_EVENING.d, NEW_NIGHT_HOUR);
   const days = Math.floor((now.getTime() - start.getTime()) / 86_400_000);
   return days + 1; // <1 = not yet, >8 = over
-}
-
-const wick = (p: Pt): Pt => ({ x: p.x, y: p.y - CANDLE_H });
-
-function Flame({ at, scale = 1 }: { at: Pt; scale?: number }) {
-  const s = scale;
-  return (
-    <g transform={`translate(${at.x} ${at.y}) scale(${s})`} className="flame">
-      <ellipse cx={0} cy={-10} rx={16} ry={20} fill="url(#halo)" />
-      <path d="M 0 -22 C 7 -12 7 -4 0 0 C -7 -4 -7 -12 0 -22 Z" fill="#ffcf6b" />
-      <path d="M 0 -13 C 3 -8 3 -3 0 -1 C -3 -3 -3 -8 0 -13 Z" fill="#fff6d8" />
-    </g>
-  );
-}
-
-function Candle({ base, lit, color = '#f3ead8', flameScale = 1 }: { base: Pt; lit: boolean; color?: string; flameScale?: number }) {
-  return (
-    <g>
-      <rect x={base.x - 6} y={base.y - CANDLE_H} width={12} height={CANDLE_H} rx={3} fill={color} />
-      <line x1={base.x} y1={base.y - CANDLE_H} x2={base.x} y2={base.y - CANDLE_H - 5} stroke="#2b1d10" strokeWidth={2} />
-      {lit && <Flame at={wick(base)} scale={flameScale} />}
-    </g>
-  );
 }
 
 /* Gentle background music, made in the browser (no audio files): an original, slow
@@ -295,7 +210,7 @@ class MoodMusic {
   }
 }
 
-type Lit = { id: string; night: number; style: number; metal?: number; colors?: number[]; at: number; mine?: boolean };
+
 
 // Talks to /api/chanukiot (swapped for a pretend store in the chat preview).
 const api = {
@@ -314,21 +229,6 @@ const api = {
     return r.ok ? (await r.json()).item : null;
   },
 };
-
-// A small, fully lit chanukiah for the background field.
-function MiniChanukiah({ lit, unlit = false, bodyOpacity = 0.45 }: { lit: Lit; unlit?: boolean; bodyOpacity?: number }) {
-  const st = STYLES[lit.style] ?? STYLES[0];
-  const n = Math.min(Math.max(lit.night, 1), 8);
-  return (
-    <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" height="100%" overflow="visible">
-      <g opacity={bodyOpacity}>{st.body(METALS[lit.metal ?? 0] ?? METALS[0])}</g>
-      {Array.from({ length: n }, (_, k) => 8 - n + k).map((i) => (
-        <Candle key={i} base={st.cups[i]} lit={!unlit} flameScale={1.8} color={candleHex(lit.colors?.[i])} />
-      ))}
-      <Candle base={st.shamash} lit={!unlit} flameScale={1.8} color="#e6dcc6" />
-    </svg>
-  );
-}
 
 // Remembered on this device: their chanukiah design, and which lit ones are theirs.
 const store = {
@@ -387,7 +287,43 @@ const BLESSINGS = [
   },
 ];
 
-export default function ChanukahPage() {
+// What a shared link carries: which night, the chanukiah's look, and the sharer's message.
+type Invite = { night: number; id: string; style: number; metal: number; colors: number[]; message: string };
+const MAX_MESSAGE = 240;
+function readInvite(q: Record<string, string | string[] | undefined>): Invite | null {
+  const one = (k: string) => (Array.isArray(q[k]) ? (q[k] as string[])[0] : (q[k] as string | undefined)) ?? '';
+  const int = (v: string, max: number) => {
+    const x = Number(v);
+    return Number.isInteger(x) && x >= 0 && x < max ? x : 0;
+  };
+  const night = Number(one('see'));
+  const id = one('c');
+  if (!(night >= 1 && night <= 8) || !/^[a-z0-9-]{4,24}$/.test(id)) return null;
+  const colors = one('cl').split(',').slice(0, 8).map((c) => int(c, CANDLE_COLORS.length));
+  while (colors.length < 8) colors.push(0);
+  return {
+    night,
+    id,
+    style: int(one('s'), STYLES.length),
+    metal: int(one('mt'), METALS.length),
+    colors,
+    message: one('m').slice(0, MAX_MESSAGE),
+  };
+}
+function inviteQuery(i: Invite) {
+  const q = new URLSearchParams({ see: String(i.night), c: i.id, s: String(i.style), mt: String(i.metal), cl: i.colors.join(',') });
+  if (i.message.trim()) q.set('m', i.message.trim());
+  return q.toString();
+}
+
+type PageProps = { origin: string; invite: Invite | null };
+export const getServerSideProps: GetServerSideProps<PageProps> = async ({ req, query }) => {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'www.bigusdesign.com';
+  const proto = (req.headers['x-forwarded-proto'] as string) || 'https';
+  return { props: { origin: `${proto}://${host}`, invite: readInvite(query) } };
+};
+
+export default function ChanukahPage({ origin, invite }: PageProps) {
   const [night, setNight] = useState<number | null>(null);
   const [styleIdx, setStyleIdx] = useState(0);
   const [metalIdx, setMetalIdx] = useState(0);
@@ -410,6 +346,10 @@ export default function ChanukahPage() {
   const [newestMine, setNewestMine] = useState<string | null>(null);
   const [mineIds, setMineIds] = useState<string[]>([]);
   const [litNights, setLitNights] = useState<number[]>([]);
+  const [sharedId, setSharedId] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareText, setShareText] = useState('');
+  const [inviteOpen, setInviteOpen] = useState(!!invite);
   const [designLoaded, setDesignLoaded] = useState(false);
   const [width, setWidth] = useState(400);
   const music = useRef<MoodMusic | null>(null);
@@ -489,6 +429,93 @@ export default function ChanukahPage() {
       }
     } catch {}
   }
+  // Share their own lit chanukiah: a picture of it plus a link that opens the field on it.
+  // Share their own lit chanukiah: opens a small sheet where they can write their own message.
+  function shareMine() {
+    if (!myLatest) return;
+    if (!shareText) setShareText(`I lit my chanukiah for night ${myLatest.night} of Chanukah 🕎 Come light yours with me!`);
+    setShareOpen(true);
+  }
+  const myInviteUrl = () => {
+    const m = myLatest!;
+    return `${window.location.origin}/chanukah?${inviteQuery({
+      night: m.night,
+      id: m.id,
+      style: m.style,
+      metal: m.metal ?? 0,
+      colors: m.colors ?? Array(8).fill(0),
+      message: shareText.slice(0, MAX_MESSAGE),
+    })}`;
+  };
+  async function sendShare() {
+    const url = myInviteUrl();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Light your chanukiah with me', text: shareText, url });
+        setShareOpen(false);
+      } else {
+        await navigator.clipboard.writeText(`${shareText} ${url}`);
+        setShareNote('Message and link copied');
+        setTimeout(() => setShareNote(''), 3000);
+      }
+    } catch {}
+  }
+  async function copyShareLink() {
+    try {
+      await navigator.clipboard.writeText(`${shareText} ${myInviteUrl()}`);
+      setShareNote('Copied');
+      setTimeout(() => setShareNote(''), 2500);
+    } catch {}
+  }
+  async function savePicture() {
+    if (!myLatest) return;
+    const blob = await chanukiahPicture(myLatest).catch(() => null);
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `my-chanukiah-night-${myLatest.night}.png`;
+    a.click();
+  }
+
+  // Draws their chanukiah (from the one on screen) into a square picture.
+  async function chanukiahPicture(mine: Lit): Promise<Blob | null> {
+    const svg = document.querySelector(`[data-id="${mine.id}"] svg`) || document.querySelector('.btn-thumb svg, .my-corner svg');
+    if (!svg) return null;
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', '800');
+    clone.setAttribute('height', '640');
+    clone.querySelectorAll('g[opacity]').forEach((el) => el.setAttribute('opacity', '1')); // full-strength metal in the picture
+    const svgUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }));
+    const img = new Image();
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = svgUrl; });
+    const c = document.createElement('canvas');
+    c.width = 1080;
+    c.height = 1080;
+    const g = c.getContext('2d')!;
+    const bg = g.createRadialGradient(540, 560, 40, 540, 560, 760);
+    bg.addColorStop(0, '#5a361a');
+    bg.addColorStop(0.55, '#1d120a');
+    bg.addColorStop(1, '#0f0905');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 1080, 1080);
+    const glow = g.createRadialGradient(540, 560, 0, 540, 560, 420);
+    glow.addColorStop(0, 'rgba(255, 190, 100, 0.45)');
+    glow.addColorStop(1, 'rgba(255, 160, 70, 0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 1080, 1080);
+    g.drawImage(img, 140, 250, 800, 640);
+    URL.revokeObjectURL(svgUrl);
+    g.fillStyle = '#f4e4c6';
+    g.textAlign = 'center';
+    g.font = '64px Georgia, serif';
+    g.fillText(`Night ${mine.night} of Chanukah`, 540, 150);
+    g.font = '34px Georgia, serif';
+    g.globalAlpha = 0.75;
+    g.fillText('bigusdesign.com/chanukah', 540, 990);
+    return new Promise((ok) => c.toBlob((b) => ok(b), 'image/png'));
+  }
+
   const n = night !== null ? Math.min(Math.max(night, 1), 8) : 0;
   // Candles are placed from the right: night 1 uses the rightmost cup.
   const placed = useMemo(() => Array.from({ length: n }, (_, k) => 8 - n + k), [n]);
@@ -554,6 +581,10 @@ export default function ChanukahPage() {
     }
     setMineIds(store.get<string[]>('chanukah-mine', []));
     setLitNights(store.get<number[]>(LIT_KEY, []));
+    if (invite) {
+      setViewNight(invite.night);
+      setSharedId(invite.id);
+    }
     setDesignLoaded(true);
   }, []);
   useEffect(() => {
@@ -575,6 +606,15 @@ export default function ChanukahPage() {
     const id = myLatest?.id;
     if (id) document.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
+  // Someone opened a shared link: bring that chanukiah into view once it has loaded.
+  useEffect(() => {
+    if (!sharedId || !others.some((o) => o.id === sharedId)) return;
+    const t = setTimeout(() => {
+      document.querySelector(`[data-id="${sharedId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 500);
+    return () => clearTimeout(t);
+  }, [sharedId, others]);
+
   function lightAnother() {
     if (litTonight) return showMine();
     reset();
@@ -697,12 +737,23 @@ export default function ChanukahPage() {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="Chanukiah" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta property="og:title" content="Light the Chanukiah with us" />
-        <meta property="og:description" content="Light your chanukiah and see everyone else’s glowing tonight." />
-        <meta property="og:image" content="https://www.bigusdesign.com/chanukah/share.png" />
+        {invite ? (
+          <>
+            <meta property="og:title" content={`Night ${invite.night} of Chanukah: light yours with me`} />
+            <meta property="og:description" content={invite.message || 'I lit my chanukiah. Come light yours with me!'} />
+            <meta property="og:image" content={`${origin}/api/chanukiah-image?${inviteQuery({ ...invite, message: '' })}`} />
+            <meta property="og:url" content={`${origin}/chanukah?${inviteQuery(invite)}`} />
+          </>
+        ) : (
+          <>
+            <meta property="og:title" content="Light the Chanukiah with us" />
+            <meta property="og:description" content="Light your chanukiah and see everyone else’s glowing tonight." />
+            <meta property="og:image" content={`${origin}/chanukah/share.png`} />
+            <meta property="og:url" content={`${origin}/chanukah`} />
+          </>
+        )}
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:url" content="https://www.bigusdesign.com/chanukah" />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
       </Head>
@@ -761,7 +812,7 @@ export default function ChanukahPage() {
                 <div
                   key={o.id}
                   data-id={o.id}
-                  className={`mini big ${o.mine ? 'mine' : ''} ${o.id === newestMine ? 'newest' : ''}`}
+                  className={`mini big ${o.mine ? 'mine' : ''} ${o.id === newestMine ? 'newest' : ''} ${o.id === sharedId ? 'shared' : ''}`}
                   style={{ transform: `translate(${(r - 0.5) * 16}px, ${(hash(o.id + 'y') - 0.5) * 18}px)` }}
                 >
                   <div className="mini-glow" />
@@ -786,10 +837,10 @@ export default function ChanukahPage() {
               </button>
             )}
             {litTonight ? (
-              <div className="lit-status" role="status">
-                <span>Lit tonight ✓</span>
-                <small>{tonight < 8 ? `Come back tomorrow for night ${tonight + 1}` : 'Chag Sameach!'}</small>
-              </div>
+              <button className="lit-status" onClick={shareMine} disabled={!myLatest}>
+                <span>{shareNote || 'Share your chanukiah'}</span>
+                <small>{tonight < 8 ? `Lit tonight ✓ · back tomorrow for night ${tonight + 1}` : 'Lit tonight ✓ · Chag Sameach!'}</small>
+              </button>
             ) : (
               <button className="blessings-btn light-btn" onClick={lightAnother}>Light yours</button>
             )}
@@ -864,7 +915,25 @@ export default function ChanukahPage() {
       </svg>
 
       {!shamashLit && (
-        <div className="paint-row">
+        <div className="colors-panel">
+        <p className="row-title">Chanukiah style</p>
+        <nav className="styles" aria-label="Chanukiah style">
+          <button aria-label="Previous chanukiah style" onClick={() => { setStyleIdx((styleIdx + STYLES.length - 1) % STYLES.length); reset(); }}>‹</button>
+          <span>{style.name}</span>
+          <button aria-label="Next chanukiah style" onClick={() => { setStyleIdx((styleIdx + 1) % STYLES.length); reset(); }}>›</button>
+        </nav>
+        <p className="row-title">Chanukiah color</p>
+        <div className="color-row" aria-label="Chanukiah color">
+          <span className="row-icon" title="Chanukiah color"><ChanukiahIcon /></span>
+          <div className="swatches">
+            {METALS.map((m, i) => (
+              <button key={m.name} title={m.name} aria-label={m.name} className={i === metalIdx ? 'on' : ''}
+                style={{ background: `linear-gradient(135deg, ${m.main}, ${m.dark})` }} onClick={() => setMetalIdx(i)} />
+            ))}
+          </div>
+        </div>
+        <p className="row-title">Candle colors</p>
+        <div className="color-row paint-row">
           <span className="row-icon" title="Candle colors"><CandleIcon /></span>
           <div className="palette" role="radiogroup" aria-label="Candle color">
             {CANDLE_COLORS.map((c, i) => (
@@ -881,7 +950,8 @@ export default function ChanukahPage() {
             ))}
           </div>
           <button className="paint-all" onClick={() => setColors(Array(8).fill(brush))}>Paint all</button>
-          <p className="paint-help">Pick a color, then tap a candle to paint it</p>
+        </div>
+        <p className="paint-help">Pick a candle color, then tap a candle to paint it</p>
         </div>
       )}
 
@@ -909,20 +979,7 @@ export default function ChanukahPage() {
         </button>
       </div>
 
-      <nav className="styles">
-        <button aria-label="Previous chanukiah" onClick={() => { setStyleIdx((styleIdx + STYLES.length - 1) % STYLES.length); reset(); }}>‹</button>
-        <span>{style.name}</span>
-        <button aria-label="Next chanukiah" onClick={() => { setStyleIdx((styleIdx + 1) % STYLES.length); reset(); }}>›</button>
-      </nav>
-
       <div className="options">
-        <div className="swatches" aria-label="Chanukiah color">
-          <span className="row-icon" title="Chanukiah color"><ChanukiahIcon /></span>
-          {METALS.map((m, i) => (
-            <button key={m.name} title={m.name} aria-label={m.name} className={i === metalIdx ? 'on' : ''}
-              style={{ background: `linear-gradient(135deg, ${m.main}, ${m.dark})` }} onClick={() => setMetalIdx(i)} />
-          ))}
-        </div>
         {tonight > 1 && (
           <div className="nights">
             <span>See night</span>
@@ -934,6 +991,50 @@ export default function ChanukahPage() {
       </div>
 
       </div>
+      )}
+
+      {shareOpen && myLatest && (
+        <div className="sheet-backdrop" onClick={() => setShareOpen(false)}>
+          <div className="share-sheet" role="dialog" aria-label="Share your chanukiah" onClick={(e) => e.stopPropagation()}>
+            <button className="close" aria-label="Close" onClick={() => setShareOpen(false)}>×</button>
+            <h2>Share your chanukiah</h2>
+            <div className="share-art"><MiniChanukiah lit={myLatest} bodyOpacity={1} /></div>
+            <label htmlFor="share-message">Your message</label>
+            <textarea
+              id="share-message"
+              value={shareText}
+              maxLength={MAX_MESSAGE}
+              rows={3}
+              onChange={(e) => setShareText(e.target.value)}
+            />
+            <p className="share-note">Your friend sees your chanukiah and this message, with a button to light theirs.</p>
+            <div className="share-buttons">
+              <button className="blessings-btn" onClick={sendShare}>Share</button>
+              <button className="paint-all" onClick={copyShareLink}>{shareNote || 'Copy'}</button>
+              <button className="paint-all" onClick={savePicture}>Save picture</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {inviteOpen && invite && viewing && (
+        <div className="sheet-backdrop" onClick={() => setInviteOpen(false)}>
+          <div className="share-sheet invite" role="dialog" aria-label="Invitation" onClick={(e) => e.stopPropagation()}>
+            <button className="close" aria-label="Close" onClick={() => setInviteOpen(false)}>×</button>
+            <h2>{`A friend lit their chanukiah for night ${invite.night}`}</h2>
+            <div className="share-art">
+              <MiniChanukiah lit={{ id: invite.id, night: invite.night, style: invite.style, metal: invite.metal, colors: invite.colors, at: 0 }} bodyOpacity={1} />
+            </div>
+            {invite.message.trim() && <blockquote>{invite.message}</blockquote>}
+            <div className="share-buttons">
+              {invite.night === tonight && !litTonight ? (
+                <button className="blessings-btn" onClick={() => { setInviteOpen(false); lightAnother(); }}>Light yours with them</button>
+              ) : (
+                <button className="blessings-btn" onClick={() => setInviteOpen(false)}>See everyone’s chanukiot</button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {showBlessings && !viewing && (
@@ -1096,9 +1197,76 @@ export default function ChanukahPage() {
           border: 1px solid rgba(226, 183, 101, 0.6);
           background: rgba(226, 183, 101, 0.12);
           color: #f4e4c6;
+          font: inherit;
           line-height: 1.25;
+          cursor: pointer;
+        }
+        .mini.shared .mini-glow { background: radial-gradient(circle, rgba(255, 215, 130, 0.6) 0%, rgba(255, 160, 70, 0) 60%); }
+        .mini.shared::after {
+          content: 'Shared with you';
+          position: absolute;
+          left: 50%;
+          bottom: -18px;
+          transform: translateX(-50%);
+          white-space: nowrap;
+          font-size: 0.7rem;
+          color: #ffe3ad;
         }
         .lit-status span { font-size: 1.05rem; color: #ffe3ad; }
+        .sheet-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 20;
+          display: flex;
+          align-items: flex-end;
+          justify-content: center;
+          background: rgba(10, 6, 3, 0.7);
+        }
+        @media (min-width: 760px) { .sheet-backdrop { align-items: center; } }
+        .share-sheet {
+          position: relative;
+          width: min(460px, 100%);
+          max-height: 92vh;
+          overflow-y: auto;
+          padding: 24px 20px calc(22px + env(safe-area-inset-bottom));
+          border-radius: 20px 20px 0 0;
+          background: #2a1a0e;
+          border: 1px solid rgba(255, 220, 160, 0.3);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          text-shadow: none;
+        }
+        @media (min-width: 760px) { .share-sheet { border-radius: 20px; } }
+        .share-sheet h2 { margin: 0 40px 0 0; font-weight: normal; font-size: 1.3rem; }
+        .share-art { position: relative; width: 220px; height: 176px; align-self: center; }
+        .share-sheet label { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: #e2b765; }
+        .share-sheet textarea {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 10px 12px;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 220, 160, 0.35);
+          background: #1d120a;
+          color: #f4e4c6;
+          font: inherit;
+          font-size: 1rem;
+          resize: vertical;
+          user-select: text;
+        }
+        .share-note { margin: 0; font-size: 0.85rem; opacity: 0.75; }
+        .share-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; margin-top: 4px; }
+        .share-buttons .blessings-btn { margin: 0; }
+        .share-buttons .paint-all { height: 44px; }
+        .invite blockquote {
+          margin: 0;
+          padding: 12px 16px;
+          border-left: 3px solid #e2b765;
+          background: rgba(255, 220, 160, 0.07);
+          border-radius: 0 12px 12px 0;
+          font-size: 1.05rem;
+          white-space: pre-wrap;
+        }
         .lit-status small { font-size: 0.8rem; opacity: 0.8; }
         .light-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
         .btn-thumb { display: none; }
@@ -1210,7 +1378,7 @@ export default function ChanukahPage() {
           .split .menorah { width: auto; max-width: 100%; max-height: 30vh; }
           .split h1 { font-size: 1.3rem; margin: 4px 0; }
           .split .hint { font-size: 1rem; margin: 4px 0 10px; }
-          .split .styles, .split .options { display: none; }
+          .split .colors-panel, .split .options { display: none; }
           .split .actions { margin-bottom: 8px; }
           .split .he { font-size: 1.25rem; }
         }
@@ -1264,16 +1432,36 @@ export default function ChanukahPage() {
         }
         .swatches { align-items: center; }
         .row-icon { display: inline-flex; color: #e2b765; opacity: 0.9; margin-right: 4px; }
-        .paint-row {
+        .colors-panel {
           z-index: 1;
           display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: center;
-          gap: 8px 10px;
-          margin: 2px 0 4px;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 10px;
+          margin: 2px 0 6px;
+          padding: 12px 14px;
+          border-radius: 16px;
+          background: rgba(29, 18, 10, 0.75);
+          border: 1px solid rgba(255, 220, 160, 0.18);
           max-width: 560px;
         }
+        .row-title {
+          margin: 4px 0 -4px;
+          font-size: 0.72rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #e2b765;
+          text-shadow: none;
+        }
+        .row-title:first-child { margin-top: 0; }
+        .colors-panel .styles { opacity: 1; gap: 10px; }
+        .colors-panel .styles button { width: 38px; height: 38px; font-size: 1.3rem; }
+        .colors-panel .styles span { min-width: 150px; }
+        .color-row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+        .color-row .row-icon { width: 28px; justify-content: center; flex-shrink: 0; }
+        .paint-row { flex-wrap: wrap; }
+        .paint-row .palette { flex-wrap: nowrap; gap: 5px; }
+        .paint-row .palette button { width: 24px; }
         .palette { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
         .palette button {
           width: 26px;
@@ -1295,7 +1483,7 @@ export default function ChanukahPage() {
           font-size: 0.85rem;
           cursor: pointer;
         }
-        .paint-help { flex-basis: 100%; text-align: center; margin: 0; font-size: 0.85rem; opacity: 0.7; }
+        .paint-help { align-self: center; margin: 0; font-size: 0.85rem; opacity: 0.7; }
         .swatches button.on { border-color: #f4e4c6; }
         .nights { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; font-size: 0.9rem; opacity: 0.9; }
         .nights span { margin-right: 4px; }
