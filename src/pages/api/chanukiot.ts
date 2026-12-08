@@ -12,6 +12,14 @@ const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TO
 const YEAR = 2026;
 const MAX_PER_NIGHT = 5000;
 
+const STORAGE = URL_ && TOKEN ? 'redis' : 'memory';
+// On the live site, memory is not a real store: each server copy keeps its own list and
+// forgets it within minutes, which is why earlier nights came back empty. So the live site
+// refuses to "save" into memory. Phones then keep their chanukiah and keep retrying until
+// Redis is connected, and nothing is lost.
+const LIVE_WITHOUT_STORE = STORAGE === 'memory' && process.env.VERCEL_ENV === 'production';
+if (LIVE_WITHOUT_STORE) console.error('[chanukiot] No Redis env vars (KV_REST_API_URL / UPSTASH_REDIS_REST_URL). Lit chanukiot cannot be saved.');
+
 const memory = new Map<string, string[]>();
 const memoryDevices = new Map<string, Set<string>>();
 
@@ -59,10 +67,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!(night >= 1 && night <= 8)) return res.status(400).json({ error: 'bad night' });
       const items = (await list(`chanukah:${YEAR}:night:${night}`)).map((s) => JSON.parse(s));
       res.setHeader('Cache-Control', 'no-store');
-      return res.status(200).json({ items });
+      // storage tells you at a glance whether saves are really kept: open /api/chanukiot?night=1
+      return res.status(200).json({ items, storage: LIVE_WITHOUT_STORE ? 'not connected' : STORAGE });
     }
 
     if (req.method === 'POST') {
+      if (LIVE_WITHOUT_STORE) return res.status(503).json({ error: 'storage not connected' });
       const { night, style, metal = 0, colors = Array(8).fill(0), device } = req.body ?? {};
       if (!(Number.isInteger(night) && night >= 1 && night <= 8)) return res.status(400).json({ error: 'bad night' });
       const small = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 20;

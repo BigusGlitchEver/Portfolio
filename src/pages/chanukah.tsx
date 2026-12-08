@@ -216,7 +216,8 @@ class MoodMusic {
 const api = {
   async list(night: number): Promise<Lit[]> {
     const r = await fetch(`/api/chanukiot?night=${night}`);
-    return r.ok ? (await r.json()).items : [];
+    if (!r.ok) throw new Error(`list ${r.status}`);
+    return (await r.json()).items;
   },
   // Returns the saved chanukiah, 'already' if this phone already lit tonight, or null on error.
   async add(night: number, style: number, metal: number, colors: number[], device: string): Promise<Lit | 'already' | null> {
@@ -245,6 +246,59 @@ const store = {
   },
 };
 type Design = { style: number; metal: number; colors: number[] };
+
+// Their own lit chanukiot, kept whole on this phone (not just ids), so they always show
+// even if the shared list comes back without them. pending = not in the shared list yet.
+type MineItem = Lit & { pending?: boolean };
+const MINE_ITEMS_KEY = 'chanukah-mine-items';
+const mineItems = {
+  all: () => store.get<MineItem[]>(MINE_ITEMS_KEY, []),
+  put(item: MineItem) {
+    store.set(MINE_ITEMS_KEY, [...mineItems.all().filter((x) => x.id !== item.id), item]);
+  },
+  remove(id: string) {
+    store.set(MINE_ITEMS_KEY, mineItems.all().filter((x) => x.id !== id));
+  },
+};
+
+// Once per visit: anything lit on this phone that the shared list doesn't have gets put in.
+// Older versions of the page only kept which nights were lit plus the design, so those
+// are rebuilt from that design. The server's one-per-phone-per-night rule stops doubles.
+let phoneSynced = false;
+async function syncFromPhone() {
+  if (phoneSynced) return;
+  phoneSynced = true;
+  const design = store.get<Design | null>('chanukah-design', null);
+  for (const night of store.get<number[]>(LIT_KEY, [])) {
+    if (mineItems.all().some((x) => x.night === night) || !design) continue;
+    mineItems.put({
+      id: `local-legacy-${night}`, night,
+      style: design.style ?? 0, metal: design.metal ?? 0,
+      colors: Array.isArray(design.colors) && design.colors.length === 8 ? design.colors : Array(8).fill(0),
+      at: Date.now(), pending: true,
+    });
+  }
+  const nights = Array.from(new Set(mineItems.all().filter((x) => !x.pending).map((x) => x.night)));
+  for (const night of nights) {
+    const listed = await api.list(night).catch(() => null);
+    if (!listed) { phoneSynced = false; continue; } // try again on the next load
+    const ids = new Set(listed.map((it) => it.id));
+    for (const x of mineItems.all().filter((x) => x.night === night && !x.pending && !ids.has(x.id))) mineItems.put({ ...x, pending: true });
+  }
+}
+
+// Sends any of theirs that haven't reached the shared list yet.
+async function sendPending() {
+  for (const p of mineItems.all().filter((x) => x.pending)) {
+    const r = await api.add(p.night, p.style, p.metal ?? 0, p.colors ?? Array(8).fill(0), deviceId()).catch(() => null);
+    if (r === 'already') mineItems.put({ ...p, pending: false });
+    else if (r) {
+      mineItems.remove(p.id);
+      mineItems.put({ ...r, pending: false });
+      store.set('chanukah-mine', [...store.get<string[]>('chanukah-mine', []).filter((id) => id !== p.id), r.id]);
+    }
+  }
+}
 
 // A random id for this phone/browser, so each one lights one chanukiah per night.
 function deviceId(): string {
@@ -529,14 +583,21 @@ export default function ChanukahPage({ origin, invite }: PageProps) {
   useEffect(() => {
     if (!shownNight) return;
     let alive = true;
-    const load = () =>
-      api.list(shownNight).then((items) => {
-        if (!alive) return;
-        setOthers((prev) => {
-          const mine = new Set([...prev.filter((p) => p.mine).map((p) => p.id), ...store.get<string[]>('chanukah-mine', [])]);
-          return items.map((it) => (mine.has(it.id) ? { ...it, mine: true } : it));
-        });
-      }).catch(() => {});
+    const load = async () => {
+      await syncFromPhone().catch(() => {});
+      await sendPending().catch(() => {});
+      const items = await api.list(shownNight).catch(() => null);
+      if (!alive || !items) return;
+      const kept = mineItems.all();
+      const mine = new Set([...store.get<string[]>('chanukah-mine', []), ...kept.map((x) => x.id)]);
+      const listed = new Set(items.map((it) => it.id));
+      // Theirs that the shared list doesn't have (yet) still show, from this phone.
+      const missing = kept.filter((x) => x.night === shownNight && !listed.has(x.id));
+      setOthers([
+        ...items.map((it) => (mine.has(it.id) ? { ...it, mine: true } : it)),
+        ...missing.map(({ pending, ...x }) => ({ ...x, mine: true })),
+      ]);
+    };
     load();
     const t = setInterval(load, 20_000);
     return () => { alive = false; clearInterval(t); };
@@ -548,6 +609,7 @@ export default function ChanukahPage({ origin, invite }: PageProps) {
     const t1 = setTimeout(async () => {
       setLeaving(true);
       const saved = await api.add(n, styleIdx, metalIdx, colors, deviceId()).catch(() => null);
+      if (saved === null) console.warn('[chanukah] save failed, kept on this phone and will retry');
       const nights = Array.from(new Set([...store.get<number[]>(LIT_KEY, []), n]));
       store.set(LIT_KEY, nights);
       setLitNights(nights);
@@ -556,6 +618,7 @@ export default function ChanukahPage({ origin, invite }: PageProps) {
         if (shownNight === n) setOthers((prev) => [...prev, { ...item, mine: true }]);
         else setViewNight(null); // jump back to tonight so they see theirs join
         setNewestMine(item.id);
+        mineItems.put({ ...item, pending: !saved });
         const ids = [...store.get<string[]>('chanukah-mine', []), item.id];
         store.set('chanukah-mine', ids);
         setMineIds(ids);
