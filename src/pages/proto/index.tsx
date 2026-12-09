@@ -109,12 +109,40 @@ type Game = {
   // false = no browser build yet: no Play button, shown with media only.
   playable?: boolean;
   status?: string;
+  studio?: string;
+  note?: string;
+  downloads?: { label: string; href: string }[];
 };
 
 const games: Game[] = [
   {
+    slug: 'varmint-solutions',
+    title: 'Varmint Solutions',
+    tags: ['Pixel-art arcade shooter', '2 player', 'Phone sideways'],
+    blurb: "Wade and Lonnie run a two-man pest control outfit out of a trailer park. They have a pellet gun and a couch to hide behind, and every critter in the neighborhood is after their smokes. Four jobs at two locations, each with a quota of critters to clear, while the constable keeps an eye out.",
+    howToPlay: [
+      "Tap or click to shoot. Reload with the Reload button or R.",
+      "Tap the couch (or press Space) to hide. You're safe from critters and from the constable's flashlight, but you can't shoot while hidden.",
+      "Smokes are your health: you start with 5. Raccoons steal them, dogs knock you over, skunks spray you, bulls gore you. At zero, the run is over.",
+      "If the constable's flashlight catches you, or you shoot his cruiser, you're busted. Bribe him with smokes (the price goes up each time) or donuts.",
+      "A raccoon on the cop car's roof is a cash jackpot. Just don't hit the car.",
+      "2 Player: Lonnie joins by the kiddie pool. He shoots on the right half of the screen or with WASD + F, and hides with E or by tapping the pool.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/varmint-solutions/shot-gameplay.jpg', alt: 'Varmint Solutions — gameplay' },
+      { type: 'image', src: '/proto/media/varmint-solutions/shot-title.jpg', alt: 'Varmint Solutions — title screen' },
+      { type: 'image', src: '/proto/media/varmint-solutions/shot-dolores.jpg', alt: 'Varmint Solutions — Dolores has a job' },
+      { type: 'image', src: '/proto/media/varmint-solutions/shot-raccoons.jpg', alt: 'Varmint Solutions — raccoons at Lot 4' },
+    ],
+  },
+  {
     slug: 'kosher-butcher',
     title: 'Kosher Butcher',
+    studio: 'Kosher Pixels',
+    downloads: [
+      { label: 'Windows (.zip, 39 MB)', href: '/proto/downloads/KosherButcher-0.51-windows.zip' },
+      { label: 'Android (.apk, 58 MB)', href: '/proto/downloads/KosherButcher-0.51.apk' },
+    ],
     tags: ['Shop sim', 'Real kashrut rules', 'Portrait / touch'],
     blurb: "Run a kosher butcher shop. Sharpen and check your knife, perform shechita, break the animal down for the day's orders, and kasher the meat before closing. The boss calls out every step, and every mistake earns a lecture: the reason from the real rule, plus where to look it up in the Shulchan Aruch.",
     howToPlay: [
@@ -134,6 +162,60 @@ const games: Game[] = [
     ],
   },
   {
+    slug: 'the-shamir',
+    title: 'The Shamir',
+    studio: 'Kosher Pixels',
+    tags: ['Digging', 'Upgrade loop', 'Phone first'],
+    blurb: "A digging game from the old story. The hoopoe carries the Shamir, the worm that cuts stone, and drops it into the rock. Dig routes, collect sparks and gem stones, then return to the nest to upgrade.",
+    howToPlay: [
+      "Pick where to dig in the nest, then Dive. The hoopoe flies across: tap (or click, or Space) to drop the Shamir.",
+      "The worm crawls toward your finger or mouse and cracks any rock it touches. WASD / arrows steer it from the keyboard.",
+      "Glowing fault lines chain-crack when you bite them. Space spends a Split charge.",
+      "Esc pauses, or calls the hoopoe early. Back at the nest, spend what you dug up on Upgrades.",
+      "Backtick (`) opens the tuning panel and cheats.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/the-shamir/shot-title.jpg', alt: 'The Shamir — title screen' },
+      { type: 'image', src: '/proto/media/the-shamir/shot-nest.jpg', alt: "The Shamir — the hoopoe's nest: where to dig" },
+      { type: 'image', src: '/proto/media/the-shamir/shot-new-helper.jpg', alt: 'The Shamir — a new helper: seeds' },
+    ],
+    note: 'Music is left out of this web copy.',
+  },
+  {
+    slug: 'maccabees',
+    title: 'Maccabees',
+    studio: 'Kosher Pixels',
+    tags: ['Match-3', 'Battles', 'Chanukah'],
+    blurb: "Modi'in, 167 BCE. Match your shepherds, farmers, recruits and kohanim to win each battle, through Modi'in, Beth Horon and Emmaus to Jerusalem, where the win shows the Temple rededicated.",
+    howToPlay: [
+      "Match your people to win the battle. Match through the enemy and they lay down their arms and join you, right where they stand.",
+      "Start with the short training rounds (one new thing each), or skip straight to Modi'in.",
+      "Tap the dreidel button to see what each blessing does.",
+      "On the title screen you can switch the enemy between the Seleucid Greeks and Rome.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/maccabees/shot-title.jpg', alt: 'Maccabees — title screen' },
+      { type: 'image', src: '/proto/media/maccabees/shot-training.jpg', alt: 'Maccabees — training round 1: match three' },
+    ],
+  },
+  {
+    slug: 'chanukiah-snap',
+    title: 'Chanukiah Snap',
+    studio: 'Kosher Pixels',
+    tags: ['Puzzle', 'Tap to slide', '13 levels'],
+    blurb: "Slide the pigs and broken columns out of the Temple, then rebuild the chanukiah piece by piece. Light a new night every level.",
+    howToPlay: [
+      "Clear the Temple: tap a piece and it slides off the way it faces, if nothing blocks it.",
+      "Then gold chanukiah pieces fly in. A piece flies until it hits something, and snaps in only if it stops on an empty spot of its own shape. Otherwise it bumps.",
+      "Finish with no bumps for 3 flames.",
+      "Stuck? Press Hint.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/chanukiah-snap/shot-level-1.jpg', alt: 'Chanukiah Snap — level 1, clear the Temple' },
+      { type: 'image', src: '/proto/media/chanukiah-snap/shot-levels.jpg', alt: 'Chanukiah Snap — title and level select' },
+    ],
+  },
+  {
     slug: 'one-big-klub',
     title: 'One. Big. Klub.',
     tags: ['3D action', 'Korean folklore', 'Combo combat'],
@@ -148,6 +230,7 @@ const games: Game[] = [
     ],
     media: [
       { type: 'image', src: '/proto/media/one-big-klub/shot-title.jpg', alt: 'One. Big. Klub. — title screen' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-where-to.jpg', alt: 'One. Big. Klub. — choosing where to go with the Jeoseung Saja (browser build)' },
       { type: 'image', src: '/proto/media/one-big-klub/shot-combat.jpg', alt: 'One. Big. Klub. — combat in The Clearing' },
       { type: 'image', src: '/proto/media/one-big-klub/shot-start.jpg', alt: 'One. Big. Klub. — starting pickups' },
       { type: 'image', src: '/proto/media/one-big-klub/shot-saja.jpg', alt: 'One. Big. Klub. — the Jeoseung Saja' },
@@ -155,8 +238,7 @@ const games: Game[] = [
       { type: 'image', src: '/proto/media/one-big-klub/shot-gem.jpg', alt: 'One. Big. Klub. — socketing a Fire Gem into the Klub' },
       { type: 'image', src: '/proto/media/one-big-klub/shot-death.jpg', alt: 'One. Big. Klub. — Down You Go: souls caught this run' },
     ],
-    playable: false,
-    status: 'Screenshots only for now: no browser build yet',
+    note: "The browser build uses Godot's simpler web renderer, so lighting and fog look flatter than on PC. Plays best with a controller or keyboard and mouse.",
   },
   {
     slug: 'coin-flipper',
@@ -252,7 +334,12 @@ export default function ProtoIndex() {
           {games.map((game) => (
             <section key={game.slug} className="border border-[#2a475e] rounded-lg p-5 sm:p-8 bg-[#16202d]">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
-                <h2 className="text-2xl sm:text-3xl font-light text-white">{game.title}</h2>
+                <div>
+                  {game.studio && (
+                    <div className="text-xs uppercase tracking-wide text-[#66c0f4] mb-1">{game.studio}</div>
+                  )}
+                  <h2 className="text-2xl sm:text-3xl font-light text-white">{game.title}</h2>
+                </div>
                 {game.playable === false ? (
                   <span className="inline-block px-3 py-2 border border-[#2a475e] text-[#acb2b8] text-xs sm:text-sm rounded">
                     {game.status ?? 'Not playable yet'}
@@ -281,6 +368,22 @@ export default function ProtoIndex() {
 
               <p className="text-sm sm:text-base text-[#acb2b8] mb-5">{game.blurb}</p>
 
+              {game.downloads && game.downloads.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 mb-5">
+                  <span className="text-xs sm:text-sm uppercase tracking-wide text-[#66c0f4] mr-1">Download</span>
+                  {game.downloads.map((d) => (
+                    <a
+                      key={d.href}
+                      href={d.href}
+                      download
+                      className="inline-block px-3 py-1.5 border border-[#4C6B22] hover:bg-[#4C6B22] text-white text-xs sm:text-sm rounded transition-colors"
+                    >
+                      ⬇ {d.label}
+                    </a>
+                  ))}
+                </div>
+              )}
+
               <div>
                 <h3 className="text-sm sm:text-base uppercase tracking-wide text-[#66c0f4] mb-2">{game.howToPlayHeading ?? 'How to play'}</h3>
                 <ul className="list-disc pl-4 sm:pl-5 space-y-1.5 text-sm sm:text-base text-[#acb2b8]">
@@ -288,6 +391,7 @@ export default function ProtoIndex() {
                     <li key={i}>{line}</li>
                   ))}
                 </ul>
+                {game.note && <p className="text-xs sm:text-sm text-[#5d7a99] mt-4">{game.note}</p>}
               </div>
             </section>
           ))}
