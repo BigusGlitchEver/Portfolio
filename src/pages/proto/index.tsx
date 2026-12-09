@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import { Poppins, JetBrains_Mono } from "next/font/google";
 import ProtoCarousel, { CarouselItem } from '@/components/ProtoCarousel';
@@ -305,7 +305,51 @@ const games: Game[] = [
   },
 ];
 
+type StudioTab = {
+  id: string;
+  name: string;
+  intro: string;
+};
+
+// A game with no `studio` belongs to Shmoo Games.
+const STUDIOS: StudioTab[] = [
+  {
+    id: 'shmoo-games',
+    name: 'Shmoo Games',
+    intro: 'A quiet corner for in-progress game prototypes — unlisted, unlinked, just for whoever has the URL.',
+  },
+  {
+    id: 'kosher-pixels',
+    name: 'Kosher Pixels',
+    intro: 'Kosher Pixels makes Jewish games.',
+  },
+];
+
+const studioOf = (g: Game) => (g.studio === 'Kosher Pixels' ? 'kosher-pixels' : 'shmoo-games');
+
 export default function ProtoIndex() {
+  const [tab, setTab] = useState(STUDIOS[0].id);
+
+  // Keep the tab in the URL (#kosher-pixels) so a link can open it directly.
+  useEffect(() => {
+    const fromHash = () => {
+      const h = window.location.hash.replace('#', '');
+      if (STUDIOS.some((t) => t.id === h)) setTab(h);
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, []);
+
+  const pick = (id: string) => {
+    setTab(id);
+    history.replaceState(null, '', `#${id}`);
+  };
+
+  const studio = STUDIOS.find((t) => t.id === tab) ?? STUDIOS[0];
+  const shown = games.filter((g) => studioOf(g) === studio.id);
+  const playableCount = shown.filter((g) => g.playable !== false).length;
+
   return (
     <div className={`${poppins.variable} ${jetBrainsMono.variable} min-h-screen bg-[#1b2838] text-gray-100`}>
       <Head>
@@ -322,24 +366,36 @@ export default function ProtoIndex() {
       </nav>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-20">
-        <header className="mb-10 sm:mb-14">
+        <header className="mb-8 sm:mb-10">
           <h1 className="text-3xl sm:text-5xl font-light mb-3 sm:mb-4">Prototype Lab</h1>
+          <div role="tablist" className="flex gap-2 border-b border-[#2a475e] mb-5">
+            {STUDIOS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => pick(t.id)}
+                className={`px-4 py-2 -mb-px text-sm sm:text-base border-b-2 transition-colors ${
+                  tab === t.id
+                    ? 'border-[#66c0f4] text-white'
+                    : 'border-transparent text-[#acb2b8] hover:text-white'
+                }`}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
           <p className="text-sm sm:text-base text-[#acb2b8] max-w-2xl">
-            A quiet corner for in-progress game prototypes — unlisted, unlinked, just for whoever has the URL.
-            {' '}{games.filter((g) => g.playable !== false).length} playable builds, still rough around the edges.
+            {studio.intro} {playableCount} playable builds, still rough around the edges.
           </p>
         </header>
 
         <div className="space-y-10 sm:space-y-14">
-          {games.map((game) => (
+          {shown.map((game) => (
             <section key={game.slug} className="border border-[#2a475e] rounded-lg p-5 sm:p-8 bg-[#16202d]">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
-                <div>
-                  {game.studio && (
-                    <div className="text-xs uppercase tracking-wide text-[#66c0f4] mb-1">{game.studio}</div>
-                  )}
-                  <h2 className="text-2xl sm:text-3xl font-light text-white">{game.title}</h2>
-                </div>
+                <h2 className="text-2xl sm:text-3xl font-light text-white">{game.title}</h2>
                 {game.playable === false ? (
                   <span className="inline-block px-3 py-2 border border-[#2a475e] text-[#acb2b8] text-xs sm:text-sm rounded">
                     {game.status ?? 'Not playable yet'}
@@ -400,7 +456,7 @@ export default function ProtoIndex() {
         <footer className="mt-16 sm:mt-20 pt-10 border-t border-[#2a475e] text-center">
           <h2 className="text-2xl sm:text-3xl font-light text-white mb-2">Thanks for playing!!</h2>
           <p className="text-sm sm:text-base text-[#acb2b8] mb-1">Samuel Shmoo Bigus</p>
-          <p className="text-sm sm:text-base text-[#66c0f4] mb-10">Shmoo Games</p>
+          <p className="text-sm sm:text-base text-[#66c0f4] mb-10">{studio.name}</p>
 
           <FeedbackForm />
         </footer>
