@@ -316,7 +316,7 @@ const STUDIOS: StudioTab[] = [
   {
     id: 'shmoo-games',
     name: 'Shmoo Games',
-    intro: 'A quiet corner for in-progress game prototypes — unlisted, unlinked, just for whoever has the URL.',
+    intro: 'Game prototypes I make on my own.',
   },
   {
     id: 'kosher-pixels',
@@ -387,15 +387,28 @@ export default function ProtoIndex() {
             ))}
           </div>
           <p className="text-sm sm:text-base text-[#acb2b8] max-w-2xl">
-            {studio.intro} {playableCount} playable builds, still rough around the edges.
+            {studio.intro} {playableCount} playable builds.
           </p>
+          <div className="mt-5 max-w-2xl border-l-4 border-[#e5a00d] bg-[#e5a00d]/10 px-4 py-3 rounded-r">
+            <p className="text-sm sm:text-base text-white font-medium mb-1">Everything here is a work in progress.</p>
+            <p className="text-sm sm:text-base text-[#acb2b8]">
+              These are early prototypes for friends and family to playtest and have fun with. Expect bugs, placeholder
+              art and things that change from week to week. If something breaks or you have an idea, tell me with the
+              feedback form at the bottom of the page.
+            </p>
+          </div>
         </header>
 
         <div className="space-y-10 sm:space-y-14">
           {shown.map((game) => (
             <section key={game.slug} className="border border-[#2a475e] rounded-lg p-5 sm:p-8 bg-[#16202d]">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
-                <h2 className="text-2xl sm:text-3xl font-light text-white">{game.title}</h2>
+                <h2 className="text-2xl sm:text-3xl font-light text-white">
+                  {game.title}
+                  <span className="ml-3 align-middle text-xs font-medium px-2 py-0.5 rounded bg-[#e5a00d]/20 text-[#e5a00d]">
+                    WIP
+                  </span>
+                </h2>
                 {game.playable === false ? (
                   <span className="inline-block px-3 py-2 border border-[#2a475e] text-[#acb2b8] text-xs sm:text-sm rounded">
                     {game.status ?? 'Not playable yet'}

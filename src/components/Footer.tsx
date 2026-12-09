@@ -43,6 +43,12 @@ const Footer = () => {
               >
                 Latest Project
               </Link>
+              <Link
+                href="/proto"
+                className="text-gray-400 hover:text-white block transition-colors"
+              >
+                WIP Games (playtest builds)
+              </Link>
             </div>
           </div>
 
