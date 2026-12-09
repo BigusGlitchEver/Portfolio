@@ -4,9 +4,9 @@ import { Poppins, JetBrains_Mono } from "next/font/google";
 import ProtoCarousel, { CarouselItem } from '@/components/ProtoCarousel';
 
 const FEEDBACK_EMAIL = 'shmoogames@yahoo.com';
-const GAME_TITLES = ['Coin Flipper', 'Beaver Necromancer', 'Musical Mayhem', 'More than one'];
 
 function FeedbackForm() {
+  const GAME_TITLES = [...games.filter((g) => g.playable !== false).map((g) => g.title), 'More than one'];
   const [game, setGame] = useState(GAME_TITLES[0]);
   const [thoughts, setThoughts] = useState('');
   const [email, setEmail] = useState('');
@@ -104,10 +104,60 @@ type Game = {
   tags: string[];
   blurb: string;
   howToPlay: string[];
+  howToPlayHeading?: string;
   media: CarouselItem[];
+  // false = no browser build yet: no Play button, shown with media only.
+  playable?: boolean;
+  status?: string;
 };
 
 const games: Game[] = [
+  {
+    slug: 'kosher-butcher',
+    title: 'Kosher Butcher',
+    tags: ['Shop sim', 'Real kashrut rules', 'Portrait / touch'],
+    blurb: "Run a kosher butcher shop. Sharpen and check your knife, perform shechita, break the animal down for the day's orders, and kasher the meat before closing. The boss calls out every step, and every mistake earns a lecture: the reason from the real rule, plus where to look it up in the Shulchan Aruch.",
+    howToPlay: [
+      "Built for phones in portrait. On PC, mouse clicks act as taps. The boss tells you what to do at every step.",
+      "Sharpen the knife on the whetstone, then check the edge with a fingernail.",
+      "Shechita: pick the right bracha, cut in the marked place in one smooth stroke, hang it by the back legs, let it drain, then check the knife.",
+      "Cutting room: split each side between the 12th and 13th ribs and cut the forequarter primals to fill today's orders.",
+      "Kashering: soak, salt both sides, rinse 3 times. The soak and the salt run on the shop clock, so wait or go do other work. Anything still kashering at closing is lost.",
+      "Order tray: tap a piece, then tap the order it goes to. Deliver, or get another cow.",
+      "Tap any underlined word to see what it means. The Book lists every rule with its sources.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/kosher-butcher/shot-title.jpg', alt: 'Kosher Butcher — title screen' },
+      { type: 'image', src: '/proto/media/kosher-butcher/shot-mom-loan.jpg', alt: 'Kosher Butcher — Mom lends you $600' },
+      { type: 'image', src: '/proto/media/kosher-butcher/shot-pick-animal.jpg', alt: 'Kosher Butcher — choosing cow, lamb or chickens' },
+      { type: 'image', src: '/proto/media/kosher-butcher/shot-tools-table.jpg', alt: 'Kosher Butcher — the boss at the tools table' },
+    ],
+  },
+  {
+    slug: 'one-big-klub',
+    title: 'One. Big. Klub.',
+    tags: ['3D action', 'Korean folklore', 'Combo combat'],
+    blurb: "A 3D third-person action game rooted in Korean folklore. You play a Dokkaebi with a club. This prototype is the combat core: movement and lock-on, light and heavy strings with finishers, air juggles, parries, and magic gems socketed into the Klub. It will become a roguelite where the goblin dies again and again and is always brought back, because of his deal to collect souls.",
+    howToPlayHeading: 'Controls',
+    howToPlay: [
+      "Keyboard + mouse or controller. Move with WASD (hold Shift to run), camera on the mouse, Space to jump, Ctrl to roll.",
+      "Left mouse is a light attack, right mouse is a heavy. Hold the third heavy to charge it.",
+      "Finishers: Light → Heavy launches, Light ×2 → Heavy sweeps, Light ×3 → Heavy slams. In the air, Heavy is a Slam Down.",
+      "Middle mouse locks on, scroll wheel switches target. Q parries: watch enemies lean back and turn red, then parry as the hit lands.",
+      "E throws magic, 1 / 2 switch it, Tab opens the Klub to socket gems.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/one-big-klub/shot-title.jpg', alt: 'One. Big. Klub. — title screen' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-combat.jpg', alt: 'One. Big. Klub. — combat in The Clearing' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-start.jpg', alt: 'One. Big. Klub. — starting pickups' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-saja.jpg', alt: 'One. Big. Klub. — the Jeoseung Saja' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-combo.jpg', alt: 'One. Big. Klub. — new combo: Big Swoosh' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-gem.jpg', alt: 'One. Big. Klub. — socketing a Fire Gem into the Klub' },
+      { type: 'image', src: '/proto/media/one-big-klub/shot-death.jpg', alt: 'One. Big. Klub. — Down You Go: souls caught this run' },
+    ],
+    playable: false,
+    status: 'Screenshots only for now: no browser build yet',
+  },
   {
     slug: 'coin-flipper',
     title: 'Coin Flipper',
@@ -194,7 +244,7 @@ export default function ProtoIndex() {
           <h1 className="text-3xl sm:text-5xl font-light mb-3 sm:mb-4">Prototype Lab</h1>
           <p className="text-sm sm:text-base text-[#acb2b8] max-w-2xl">
             A quiet corner for in-progress game prototypes — unlisted, unlinked, just for whoever has the URL.
-            Three playable builds, still rough around the edges.
+            {' '}{games.filter((g) => g.playable !== false).length} playable builds, still rough around the edges.
           </p>
         </header>
 
@@ -203,12 +253,18 @@ export default function ProtoIndex() {
             <section key={game.slug} className="border border-[#2a475e] rounded-lg p-5 sm:p-8 bg-[#16202d]">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
                 <h2 className="text-2xl sm:text-3xl font-light text-white">{game.title}</h2>
-                <a
-                  href={`/proto/${game.slug}`}
-                  className="inline-block px-4 py-2 bg-[#4C6B22] hover:bg-[#6AA621] text-white text-sm sm:text-base font-medium rounded transition-colors"
-                >
-                  ▶ Play
-                </a>
+                {game.playable === false ? (
+                  <span className="inline-block px-3 py-2 border border-[#2a475e] text-[#acb2b8] text-xs sm:text-sm rounded">
+                    {game.status ?? 'Not playable yet'}
+                  </span>
+                ) : (
+                  <a
+                    href={`/proto/${game.slug}`}
+                    className="inline-block px-4 py-2 bg-[#4C6B22] hover:bg-[#6AA621] text-white text-sm sm:text-base font-medium rounded transition-colors"
+                  >
+                    ▶ Play
+                  </a>
+                )}
               </div>
 
               <div className="mb-4">
@@ -226,7 +282,7 @@ export default function ProtoIndex() {
               <p className="text-sm sm:text-base text-[#acb2b8] mb-5">{game.blurb}</p>
 
               <div>
-                <h3 className="text-sm sm:text-base uppercase tracking-wide text-[#66c0f4] mb-2">How to play</h3>
+                <h3 className="text-sm sm:text-base uppercase tracking-wide text-[#66c0f4] mb-2">{game.howToPlayHeading ?? 'How to play'}</h3>
                 <ul className="list-disc pl-4 sm:pl-5 space-y-1.5 text-sm sm:text-base text-[#acb2b8]">
                   {game.howToPlay.map((line, i) => (
                     <li key={i}>{line}</li>
