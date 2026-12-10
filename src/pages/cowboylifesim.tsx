@@ -23,7 +23,7 @@ export default function CowboyLifeSimulatorProject() {
     <div className={`${poppins.variable} ${jetBrainsMono.variable} min-h-screen bg-[#1b2838] text-gray-100`}>
       <ProjectNav />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-20">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-36 sm:pt-32 pb-20">
         {/* Hero Section */}
         <header className="mb-8 sm:mb-16">
           <div className="aspect-video w-full mb-6 sm:mb-8 relative bg-[#1b2838] rounded overflow-hidden">

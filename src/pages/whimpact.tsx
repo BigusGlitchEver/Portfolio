@@ -22,7 +22,7 @@ export default function WhimpactProject() {
 
       <ProjectNav />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-20">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-36 sm:pt-32 pb-20">
 
         {/* Hero / Cover Image */}
         <header className="mb-8 sm:mb-16">

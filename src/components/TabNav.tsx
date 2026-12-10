@@ -7,6 +7,8 @@ import { useRouter } from 'next/router';
 
 interface TabNavProps {
   onCVClick?: () => void;
+  // Which tab to highlight when the page itself isn't a tab (project pages).
+  activeHref?: string;
 }
 
 const tabs = [
@@ -15,9 +17,9 @@ const tabs = [
   { label: 'Games (WIP)', href: '/proto' },
 ];
 
-const TabNav: React.FC<TabNavProps> = ({ onCVClick }) => {
+const TabNav: React.FC<TabNavProps> = ({ onCVClick, activeHref }) => {
   const router = useRouter();
-  const current = router.pathname;
+  const current = activeHref ?? router.pathname;
 
   return (
     <header className="fixed top-0 left-0 right-0 bg-gray-900/90 backdrop-blur-sm z-50">

@@ -20,7 +20,7 @@ export default function WildBreezeProject() {
     <div className={`${poppins.variable} ${jetBrainsMono.variable} min-h-screen bg-gray-900 text-gray-100`}>
       <ProjectNav />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-20">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-36 sm:pt-32 pb-20">
         {/* Hero Section - Improved for mobile */}
         <header className="mb-8 sm:mb-16">
           <h1 className="text-3xl sm:text-5xl font-light mb-3 sm:mb-6">Wild Breeze Bungalows</h1>

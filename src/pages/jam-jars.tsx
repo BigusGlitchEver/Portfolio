@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Poppins, JetBrains_Mono } from "next/font/google";
 import Footer from '@/components/Footer';
+import ProjectNav from '@/components/ProjectNav';
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -36,63 +37,9 @@ export default function JamLabelsProject() {
       
       <div className="relative z-10">
         {/* Navigation - Properly spaced */}
-        <nav className="fixed w-full top-0 z-50 bg-[#E5E5E5]">
-          <div className="relative">
-            <div className="absolute inset-0" style={{
-              backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)), url('/images/backgrounds/jamback2.png')`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              filter: 'brightness(0.5)'
-            }} />
-            
-            <div className="relative max-w-6xl mx-auto px-4 sm:px-6">
-              <div className="h-16 flex justify-between items-center">
-                <Link 
-                  href="/" 
-                  className="text-sm sm:text-base hover:text-blue-400 transition-colors flex items-center gap-2"
-                >
-                  <div className="w-8 h-8 bg-gray-800 rounded-full overflow-hidden">
-                    <Image
-                      src="/logo.png"
-                      alt="Logo"
-                      width={32}
-                      height={32}
-                      className="rounded-full"
-                      priority
-                    />
-                  </div>
-                  <span className="hidden sm:inline">Back to Portfolio</span>
-                  <span className="sm:hidden">Back</span>
-                </Link>
+        <ProjectNav />
 
-                <div className="flex gap-4 sm:gap-8">
-                  <a 
-                    href="https://www.linkedin.com/in/shmoogames" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-sm sm:text-base hover:text-blue-400 transition-colors"
-                  >
-                    LinkedIn
-                  </a>
-                  <a 
-                    href="mailto:samuelshmoobigus@yahoo.com" 
-                    className="text-sm sm:text-base hover:text-blue-400 transition-colors"
-                  >
-                    Email
-                  </a>
-                  <Link 
-                    href="/ShmooCV.pdf" 
-                    className="text-sm sm:text-base hover:text-blue-400 transition-colors"
-                  >
-                    CV
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </nav>
-
-        <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-20">
+        <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-36 sm:pt-32 pb-20">
           {/* Hero Section - Improved spacing */}
           <header className="mb-12 sm:mb-16">
             <h1 className="text-3xl sm:text-5xl font-light mb-4 sm:mb-6 text-center">Artisan food. Tasteful Design.</h1>
