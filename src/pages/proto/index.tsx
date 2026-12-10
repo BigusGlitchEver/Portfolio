@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import TabNav from '@/components/TabNav';
+import MobileDetails from '@/components/MobileDetails';
 import { Poppins, JetBrains_Mono } from "next/font/google";
 import ProtoCarousel, { CarouselItem } from '@/components/ProtoCarousel';
 
@@ -422,41 +423,43 @@ export default function ProtoIndex() {
                 <ProtoCarousel items={game.media} />
               </div>
 
-              <div className="flex flex-wrap gap-2 mb-4">
-                {game.tags.map((tag) => (
-                  <span key={tag} className="px-2 py-1 sm:px-3 sm:py-1 bg-[#67c1f533] rounded text-xs sm:text-sm text-[#66c0f4]">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-
-              <p className="text-sm sm:text-base text-[#acb2b8] mb-5">{game.blurb}</p>
-
-              {game.downloads && game.downloads.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 mb-5">
-                  <span className="text-xs sm:text-sm uppercase tracking-wide text-[#66c0f4] mr-1">Download</span>
-                  {game.downloads.map((d) => (
-                    <a
-                      key={d.href}
-                      href={d.href}
-                      download
-                      className="inline-block px-3 py-1.5 border border-[#4C6B22] hover:bg-[#4C6B22] text-white text-xs sm:text-sm rounded transition-colors"
-                    >
-                      ⬇ {d.label}
-                    </a>
+              <MobileDetails desktopOpen>
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {game.tags.map((tag) => (
+                    <span key={tag} className="px-2 py-1 sm:px-3 sm:py-1 bg-[#67c1f533] rounded text-xs sm:text-sm text-[#66c0f4]">
+                      {tag}
+                    </span>
                   ))}
                 </div>
-              )}
 
-              <div>
-                <h3 className="text-sm sm:text-base uppercase tracking-wide text-[#66c0f4] mb-2">{game.howToPlayHeading ?? 'How to play'}</h3>
-                <ul className="list-disc pl-4 sm:pl-5 space-y-1.5 text-sm sm:text-base text-[#acb2b8]">
-                  {game.howToPlay.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ul>
-                {game.note && <p className="text-xs sm:text-sm text-[#5d7a99] mt-4">{game.note}</p>}
-              </div>
+                <p className="text-sm sm:text-base text-[#acb2b8] mb-5">{game.blurb}</p>
+
+                {game.downloads && game.downloads.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 mb-5">
+                    <span className="text-xs sm:text-sm uppercase tracking-wide text-[#66c0f4] mr-1">Download</span>
+                    {game.downloads.map((d) => (
+                      <a
+                        key={d.href}
+                        href={d.href}
+                        download
+                        className="inline-block px-3 py-1.5 border border-[#4C6B22] hover:bg-[#4C6B22] text-white text-xs sm:text-sm rounded transition-colors"
+                      >
+                        ⬇ {d.label}
+                      </a>
+                    ))}
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="text-sm sm:text-base uppercase tracking-wide text-[#66c0f4] mb-2">{game.howToPlayHeading ?? 'How to play'}</h3>
+                  <ul className="list-disc pl-4 sm:pl-5 space-y-1.5 text-sm sm:text-base text-[#acb2b8]">
+                    {game.howToPlay.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                  {game.note && <p className="text-xs sm:text-sm text-[#5d7a99] mt-4">{game.note}</p>}
+                </div>
+              </MobileDetails>
             </section>
           ))}
         </div>
