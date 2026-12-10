@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
+import TabNav from '@/components/TabNav';
 import { Poppins, JetBrains_Mono } from "next/font/google";
 import ProtoCarousel, { CarouselItem } from '@/components/ProtoCarousel';
 
@@ -357,15 +358,9 @@ export default function ProtoIndex() {
         <meta name="robots" content="noindex, nofollow" />
       </Head>
 
-      <nav className="fixed w-full top-0 z-50 bg-[#171a21]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4">
-          <div className="flex justify-center items-center">
-            <div className="text-2xl font-light text-white">Prototype Lab</div>
-          </div>
-        </div>
-      </nav>
+      <TabNav />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-20">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-36 sm:pt-32 pb-20">
         <header className="mb-8 sm:mb-10">
           <h1 className="text-3xl sm:text-5xl font-light mb-3 sm:mb-4">Prototype Lab</h1>
           <div role="tablist" className="flex gap-2 border-b border-[#2a475e] mb-5">

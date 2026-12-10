@@ -11,9 +11,8 @@ interface TabNavProps {
 
 const tabs = [
   { label: 'Producer', href: '/' },
-  { label: 'Design', href: '/design' },
-  { label: 'Collaboration', href: '/collaboration' },
-  { label: 'Product Management', href: '/product-management' },
+  { label: 'Collab/Design', href: '/collaboration' },
+  { label: 'Games (WIP)', href: '/proto' },
 ];
 
 const TabNav: React.FC<TabNavProps> = ({ onCVClick }) => {
@@ -62,13 +61,6 @@ const TabNav: React.FC<TabNavProps> = ({ onCVClick }) => {
 
           {/* Right: External links + CV */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <Link
-              href="/proto"
-              title="Work-in-progress games for friends and family to playtest"
-              className="text-white/90 hover:text-white transition-colors text-sm sm:text-base"
-            >
-              WIP Games
-            </Link>
             <a
               href="https://www.linkedin.com/in/shmoogames"
               target="_blank"

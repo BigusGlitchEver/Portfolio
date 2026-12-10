@@ -8,7 +8,8 @@ import BackgroundCurve from '@/components/backgroundcurve';
 import CVOptionsModal from '@/components/CVOptionsModal';
 import { Gamepad2 } from 'lucide-react';
 import Link from 'next/link';
-import { producerHeadliners, gamesSection, producerStats } from '@/data/portfolio';
+import MobileDetails from '@/components/MobileDetails';
+import { producerHeadliners, gamesSection, producerStats, productManagementSection } from '@/data/portfolio';
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -129,6 +130,7 @@ export default function LandingPage() {
                         <h3 className="text-xl font-semibold">{project.title}</h3>
                         <span className="text-sm text-blue-300">{project.studio}</span>
                       </div>
+                      <MobileDetails desktopOpen className="mt-2">
                       <p className="text-gray-200 mb-4">{project.description}</p>
 
                       {project.projectLink && (
@@ -145,6 +147,7 @@ export default function LandingPage() {
                           <li key={index}>{highlight}</li>
                         ))}
                       </ul>
+                      </MobileDetails>
                     </div>
                   </div>
                 ))}
@@ -154,7 +157,7 @@ export default function LandingPage() {
             {/* All Games grid */}
             <div className="mt-24">
               <SearchLogic
-                sections={[gamesSection]}
+                sections={[gamesSection, productManagementSection]}
                 activeCategory={null}
                 hideSearchUI
                 hideSearchResults

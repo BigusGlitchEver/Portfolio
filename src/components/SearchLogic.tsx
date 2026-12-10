@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
+import MobileDetails from './MobileDetails';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import SearchResults from './SearchResults';
@@ -132,63 +133,66 @@ const SearchLogic = ({ sections, activeCategory, hideSearchUI = false, hideSearc
   const renderProject = (project: Project) => {
     if (isMobile) {
       return (
-        <div className="flex-shrink-0 w-64 bg-gray-800/50 p-4 rounded-lg ring-1 ring-blue-400/20">
-          <div className="aspect-square bg-gray-700 rounded-lg overflow-hidden relative cursor-pointer mb-3">
-            <ProjectLink href={project.link} className="block w-full h-full">
+        <div className="bg-gray-800/50 p-3 rounded-lg ring-1 ring-blue-400/20">
+          <div className="flex items-start gap-3">
+            <ProjectLink
+              href={project.link}
+              className="relative block w-20 h-20 flex-shrink-0 bg-gray-700 rounded-md overflow-hidden"
+            >
               <Image
                 src={project.image}
                 alt={project.title}
                 fill
-                sizes="(max-width: 768px) 256px, 256px"
-                className={`transition-all duration-300 object-${project.imageStyle || 'cover'}`}
+                sizes="80px"
+                className={`object-${project.imageStyle || 'cover'}`}
               />
             </ProjectLink>
-            
-            {/* Overlay buttons on the image for mobile */}
-            {project.buttons && (
-              <div className="absolute bottom-2 left-2 right-2 flex gap-1 justify-center">
-                {project.buttons.map((button, idx) => {
-                  const isExternal = button.url.startsWith('http') || button.url.startsWith('https');
-                  const ButtonComponent = isExternal ? 'a' : Link;
-                  const buttonProps = isExternal 
-                    ? { href: button.url, target: '_blank', rel: 'noopener noreferrer' }
-                    : { href: button.url };
-                  
-                  return (
-                    <ButtonComponent
+            <div className="min-w-0 flex-1">
+              <ProjectLink href={project.link}>
+                <h3 className="text-base font-light text-white hover:text-blue-400 transition-colors">{project.title}</h3>
+              </ProjectLink>
+              <MobileDetails className="mt-1">
+                <p className="text-sm text-gray-300 mb-2">{project.description}</p>
+                {project.highlights && project.highlights.length > 0 && (
+                  <ul className="list-disc list-inside space-y-1 text-sm text-gray-400 mb-2">
+                    {project.highlights.map((h, idx) => (
+                      <li key={idx}>{h}</li>
+                    ))}
+                  </ul>
+                )}
+                {project.buttons && (
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {project.buttons.map((button, idx) => {
+                      const external = button.url.startsWith('http');
+                      const ButtonComponent = external ? 'a' : Link;
+                      const buttonProps = external
+                        ? { href: button.url, target: '_blank', rel: 'noopener noreferrer' }
+                        : { href: button.url };
+                      return (
+                        <ButtonComponent
+                          key={idx}
+                          {...buttonProps}
+                          className="px-2 py-1 text-xs rounded-full bg-black/70 border border-white/20 text-white"
+                        >
+                          {button.label}
+                        </ButtonComponent>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1">
+                  {project.categories.map((category, idx) => (
+                    <span
                       key={idx}
-                      {...buttonProps}
-                      className="px-2 py-1 text-xs rounded-full bg-black/70 backdrop-blur-sm border border-white/20 text-white hover:bg-white/20 transition-colors whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={() => handleTagClick(category)}
+                      className="text-xs bg-gray-700/50 px-2 py-1 rounded-full text-blue-300"
                     >
-                      {button.label}
-                    </ButtonComponent>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <ProjectLink href={project.link}>
-            <h3 className="text-lg font-light text-white mb-2 hover:text-blue-400 transition-colors">
-              {project.title}
-            </h3>
-          </ProjectLink>
-          <p className="text-sm text-gray-300 mb-3 line-clamp-2">{project.description}</p>
-          <div className="flex flex-wrap gap-1">
-            {project.categories.slice(0, 3).map((category, idx) => (
-              <span
-                key={idx}
-                onClick={() => handleTagClick(category)}
-                className="text-xs bg-gray-700/50 px-2 py-1 rounded-full text-blue-300 cursor-pointer hover:text-white hover:bg-gray-700 transition-colors"
-              >
-                {category}
-              </span>
-            ))}
-            {project.categories.length > 3 && (
-              <span className="text-xs text-gray-400 px-2 py-1">
-                +{project.categories.length - 3}
-              </span>
-            )}
+                      {category}
+                    </span>
+                  ))}
+                </div>
+              </MobileDetails>
+            </div>
           </div>
         </div>
       );
@@ -348,14 +352,10 @@ const SearchLogic = ({ sections, activeCategory, hideSearchUI = false, hideSearc
             </div>
             
             {isMobile ? (
-              <div className="overflow-x-auto scrollbar-hide">
-                <div className="flex gap-4 pb-4" style={{ scrollSnapType: 'x mandatory' }}>
-                  {section.projects.map((project, index) => (
-                    <div key={index} style={{ scrollSnapAlign: 'start' }}>
-                      {renderProject(project)}
-                    </div>
-                  ))}
-                </div>
+              <div className="flex flex-col gap-3">
+                {section.projects.map((project, index) => (
+                  <div key={index}>{renderProject(project)}</div>
+                ))}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">

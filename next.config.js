@@ -1,6 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: '/design', destination: '/collaboration', permanent: false },
+      { source: '/product-management', destination: '/', permanent: false },
+    ];
+  },
   outputFileTracingRoot: __dirname,
   images: {
     dangerouslyAllowSVG: true,
