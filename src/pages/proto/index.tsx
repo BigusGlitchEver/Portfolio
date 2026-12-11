@@ -118,6 +118,27 @@ type Game = {
 
 const games: Game[] = [
   {
+    slug: 'trickle-down',
+    title: 'Trickle Down',
+    tags: ['Pixel-art arcade shooter', '2 player', 'Phone sideways'],
+    blurb: "A Sunday-funnies satire. Mabel the waitress and Rudy the bike courier take a cork popgun to the fat cats: literal cats in top hats who burst into coins that rain down on the street. Four jobs at a bank, a country club, Wall Street and a charity gala, ending with the Big Cheese himself, while a cop in the company limo sweeps the street with a spotlight.",
+    howToPlay: [
+      "Tap or click to shoot. Reload with the Reload button or R.",
+      "Tap the dumpster or the golf cart (or press Space) to hide. You're safe from pink slips and the spotlight, but you can't shoot while hidden.",
+      "Smokes are your health: you start with 5. Fat cats throw pink slips, lawyers serve subpoenas, hedge hogs steal smokes and bulls trample you. Shoot slips and subpoenas out of the air. At zero, the run is over.",
+      "If the limo's spotlight catches you, or you shoot the limo, you're busted. Bribe the cop with smokes (the price goes up each time) or donuts.",
+      "Every limo has a fat cat in the sunroof worth a big jackpot. From job 2 he ducks, and a shot while he's down hits the limo.",
+      "Golden parachutes are bonus cash. Don't hit the mail carrier: he's union.",
+      "2 Player: Rudy joins by the bench. He shoots on the right half of the screen or with WASD + F, and hides with E or by tapping his spot.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/trickle-down/shot-gameplay.jpg', alt: 'Trickle Down — the Big Cheese at the charity gala' },
+      { type: 'image', src: '/proto/media/trickle-down/shot-title.jpg', alt: 'Trickle Down — title screen' },
+      { type: 'image', src: '/proto/media/trickle-down/shot-pops.jpg', alt: 'Trickle Down — Pops outside Greed & Sons Bank' },
+      { type: 'image', src: '/proto/media/trickle-down/shot-wallstreet.jpg', alt: 'Trickle Down — the bull run on Wall Street' },
+    ],
+  },
+  {
     slug: 'varmint-solutions',
     title: 'Varmint Solutions',
     tags: ['Pixel-art arcade shooter', '2 player', 'Phone sideways'],
