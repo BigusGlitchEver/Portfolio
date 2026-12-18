@@ -45,6 +45,7 @@ button{font-family:'Silk',monospace;cursor:pointer}
 .dim{background:rgba(10,6,24,.72)}
 .logo{font-family:'SilkB',monospace;font-size:clamp(30px,9vw,64px);line-height:.95;text-align:center;color:#ffe14d;text-shadow:3px 3px 0 #ff3d5a,6px 6px 0 #6a2bb5,9px 9px 0 #160d26;letter-spacing:2px}
 .logo span{color:#4de8ff;display:block;font-size:.7em}
+.mb:focus{outline:3px solid #ffe14d;outline-offset:2px}
 .mb{min-width:220px;padding:10px 18px;font-size:18px;color:#fff;background:#3d7bff;border:3px solid #160d26;box-shadow:inset -3px -4px 0 rgba(0,0,0,.3),inset 3px 3px 0 rgba(255,255,255,.3),0 4px 0 #160d26;text-shadow:2px 2px 0 #160d26}
 .mb:active{transform:translateY(3px);box-shadow:inset -3px -4px 0 rgba(0,0,0,.3),0 1px 0 #160d26}
 .mb.alt{background:#6a2bb5}.mb.go{background:#1f9e5a}.mb.red{background:#ff3d5a}.mb.gold{background:#ff9a2e}
@@ -119,14 +120,24 @@ h2{font-family:'SilkB',monospace;font-size:26px;color:#ffe14d;text-shadow:3px 3p
   <div style="height:14px"></div>
   <button class="mb go" data-go="start">Start</button>
   <button class="mb alt" data-go="options">Options</button>
-  <button class="mb gold" data-go="start2">2 Player</button>
+  <button class="mb gold" data-go="mode2">2 Player</button>
+</div>
+<div class="scr dim" id="mode2">
+  <h2>2 Player</h2>
+  <button class="mb go" data-go="coop">Co-op</button>
+  <div class="small">Fly together. One body count. Grab a controller each.</div>
+  <button class="mb red" data-go="vs">VS</button>
+  <div class="small">Fly at the same time. Most bodies wins.</div>
+  <button class="mb alt" data-go="start2">Take turns</button>
+  <div class="small">One phone, pass it on each crash.</div>
+  <button class="mb" data-go="title">Back</button>
 </div>
 <div class="scr dim" id="options">
   <h2>Options</h2>
   <label class="opt"><input type="checkbox" id="optSnd"> Sound</label>
   <label class="opt"><input type="checkbox" id="optShake"> Screen shake</label>
   <label class="opt"><input type="checkbox" id="optDev"> Dev toolbox</label>
-  <div class="small">Move: drag anywhere, or arrows / WASD. Swap gun: the round button, X or Shift. Your ship fires on its own.<br>2 Player: one planet, one phone. Each time the saucer blows up, pass it to the other player. Highest body count wins.</div>
+  <div class="small">Move: drag anywhere, or arrows / WASD. Swap gun: the round button, X or Shift. Your ship fires on its own.<br>Controllers: stick or d-pad to move, A/B/X/Y swap gun, Start pauses. 2 Player Co-op / VS: two controllers (or one controller for P2 while P1 uses touch or WASD + F; P2 also arrows + L). Take turns: one phone, pass it on each crash.</div>
   <button class="mb" data-go="back">Back</button>
 </div>
 <div class="scr dim" id="pause">
@@ -384,6 +395,36 @@ const Snd = {
 };
 
 // ---------------- Input ----------------
+// Controllers (Gamepad API, standard mapping): stick or d-pad moves, A/B/X/Y swap gun, Start pauses. Also drives the menus.
+const PAD = { dead: 0.25, swap: [0, 1, 2, 3], start: 9, up: 12, down: 13, left: 14, right: 15 };
+const Pads = {
+  list: [], prev: new Map(),
+  poll() {
+    const raw = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
+    this.list = raw.map(g => {
+      const b = i => !!(g.buttons[i] && g.buttons[i].pressed), was = this.prev.get(g.index) || [];
+      const dz = v => Math.abs(v) < PAD.dead ? 0 : v;
+      let mx = dz(g.axes[0] || 0) + (b(PAD.right) ? 1 : 0) - (b(PAD.left) ? 1 : 0), my = dz(g.axes[1] || 0) + (b(PAD.down) ? 1 : 0) - (b(PAD.up) ? 1 : 0);
+      mx = clamp(mx, -1, 1); my = clamp(my, -1, 1);
+      const now = g.buttons.map(x => !!(x && x.pressed)), hit = i => now[i] && !was[i];
+      const st = this.prev.get('s' + g.index) || 0, dir = my < -0.6 ? -1 : my > 0.6 ? 1 : 0; // menu steps on stick/d-pad edges
+      this.prev.set('s' + g.index, dir); this.prev.set(g.index, now);
+      return { mx, my, swap: PAD.swap.some(hit), a: hit(0), start: hit(PAD.start), step: dir !== st ? dir : 0 };
+    });
+  },
+  // which pad drives which player: 1P = any pad; 2P with two pads = pad 1 -> P1, pad 2 -> P2; 2P with one pad = that pad -> P2
+  forPlayer(id, two) { const L = this.list; if (!two) return L.length ? { mx: clamp(L.reduce((a, p) => a + p.mx, 0), -1, 1), my: clamp(L.reduce((a, p) => a + p.my, 0), -1, 1), swap: L.some(p => p.swap) } : null; if (L.length >= 2) return L[id]; return id === 1 ? L[0] || null : null; },
+  any(k) { return this.list.some(p => p[k]); },
+  menu() { // move focus through the visible screen's buttons, A presses
+    const step = this.list.reduce((a, p) => a || p.step, 0), a = this.any('a') || this.any('start');
+    if (!step && !a) return;
+    const scr = [...document.querySelectorAll('.scr.on')].pop(); if (!scr) return;
+    const btns = [...scr.querySelectorAll('button:not([disabled])')].filter(b => b.offsetParent !== null); if (!btns.length) return;
+    let i = btns.indexOf(document.activeElement);
+    if (step) { i = i < 0 ? 0 : (i + step + btns.length) % btns.length; btns[i].focus(); Snd.play('blip'); }
+    else if (a) (i >= 0 ? btns[i] : btns[0]).click();
+  },
+};
 const Input = {
   keys: {}, pressed: {},
   touch: null, // {id, lx, ly}
@@ -945,7 +986,7 @@ function updateDrops(dt) { // food released by a ship floats down by parachute t
     if (d.bear) { // a parachuting bear: blows hearts at you on the way down, and you can shoot it
       d.fireT -= dt; d.warn = d.fireT < T.windup ? 1 : 0;
       if (d.fireT <= 0 && (W.state === 'play' || W.state === 'boss')) { d.fireT = rnd(...T.ark.chuteFire); const P = nearestP(d.x, d.y); if (P) { enemyShot(d.x, d.y, aimAt(d.x, d.y, P), T.ark.chuteShot + G.sector * 3, { heart: true, col: '#ff5ca8' }); Snd.play('blip'); } }
-      for (const b of W.pb) if (!b.dead && (b.x - d.x) ** 2 + (b.y - (d.y - 4)) ** 2 < 49) { b.dead = true; d.dead = true; airKill({ x: d.x, y: d.y }); popText(d.x, d.y - 12, 'POP', '#ffe14d'); break; }
+      for (const b of W.pb) if (!b.dead && (b.x - d.x) ** 2 + (b.y - (d.y - 4)) ** 2 < 49) { b.dead = true; d.dead = true; { const pc = CREDIT; CREDIT = b.owner; airKill({ x: d.x, y: d.y }); CREDIT = pc; } popText(d.x, d.y - 12, 'POP', '#ffe14d'); break; }
       if (d.dead) continue;
     }
     const gy = planetTop(d.x); if (d.y >= gy - 3) { d.dead = true; if (d.bear) { const b = spawnBear(d.x, d.bear); if (b) { b.flee = 0.3; } burst(d.x, gy - 4, 5, ['#ffffff', '#ffa3d1'], 30, 0.3); } else deliverSupplies(d.x, d.cargo); }
@@ -1013,7 +1054,8 @@ function killHelper(h) {
   if (h.dead) return; h.dead = true; const gy = planetTop(h.x);
   burst(h.x, gy - 5, 14, ['#ffe14d', '#ffffff', HELPER_SHOTS[h.type].col], 60, 0.5, 2); popText(h.x, gy - 14, 'POP', '#ffe14d'); Snd.play('pop'); Hud.dirty = true;
 }
-function hurtFoe(f, dmg, b) {
+function hurtFoe(f, dmg, b) { const pc = CREDIT; if (b && b.owner != null) CREDIT = b.owner; try { hurtFoe0(f, dmg, b); } finally { CREDIT = pc; } }
+function hurtFoe0(f, dmg, b) {
   if (f.dead || (f.type === 'leviathan' && f.enterT > 0)) return;
   let crit = false;
   const weak = FOES[f.type].weak, gun = b ? (b.kind === 'beam' ? 'gev' : b.kind) : '';
@@ -1077,7 +1119,7 @@ function collect(s, p) {
   if (s.kind === 'heart') { s.dead = true; p.hp = Math.min(maxHp(), p.hp + 1); popText(p.x, p.y - 12, '+1 SAUCER', '#ffe14d'); Snd.play('orb'); Hud.dirty = true; return; }
   if (s.kind === 'orb_gev' || s.kind === 'orb_che') { s.dead = true; const g = s.kind.slice(4); p.orb[g] = T.drops.orbTime; popText(p.x, p.y - 12, g === 'gev' ? 'GRUMBLE x2' : 'GIGGLE +2', g === 'gev' ? '#ff3d5a' : '#4de8ff'); Snd.play('orb'); return; }
   G.sparks++; G.freed++; Snd.play('spark', G.freed % 12);
-  s.state = 'fly'; s.ft = 0; s.fx = s.x; s.fy = s.y;
+  s.owner = p.id; s.state = 'fly'; s.ft = 0; s.fx = s.x; s.fy = s.y;
   const tg = pickTarget(p.x, T.spark.seekR);
   s.target = tg; s.tx = tg ? tg.x : clamp(p.x + rnd(-10, 10), F.x0 + 4, F.x0 + F.w - 4); s.ty = planetTop(s.tx) + 1;
   Hud.dirty = true;
@@ -1122,7 +1164,7 @@ function updateFolk(dt) {
   for (const br of W.bears) {
     br.t += dt;
     if (br.emerge > 0) { br.emerge -= dt; if (Math.random() < dt * 12) burst(br.x + rnd(-3, 3), planetTop(br.x), 1, ['#b07a4a', '#6b3b22'], 25, 0.3); continue; } // digging up out of the ground
-    if (br.frozen > 0) { br.frozen -= dt; if (br.frozen <= 0) { burst(br.x, planetTop(br.x) - 5, 6, ['#c8e8ff', '#ffffff'], 40, 0.4); killBear(br); } continue; }
+    if (br.frozen > 0) { br.frozen -= dt; if (br.frozen <= 0) { burst(br.x, planetTop(br.x) - 5, 6, ['#c8e8ff', '#ffffff'], 40, 0.4); const pc = CREDIT; CREDIT = br.frozenBy; killBear(br); CREDIT = pc; } continue; }
     if (br.job && (br.job.dead || br.job.state !== 'build')) { br.job = null; br.state = 'walk'; }
     if (br.flee > 0) { br.flee -= dt; br.state = 'flee'; br.x += br.dir * B.fleeSpeed * dt; }
     else if (br.job) {
@@ -1230,7 +1272,8 @@ function hurtBuild(b, dmg) {
     for (const br of W.bears) if (Math.abs(br.x - b.x) < 14 && !br.dead) killBear(br);
   }
 }
-function addBody(n = 1) { G.body += n; const H = Game.hs; if (H) H.body[H.turn - 1] += n; } // in 2 Player each kill goes to whoever is flying
+let CREDIT = null; // which player (0/1) the current kill belongs to, for VS
+function addBody(n = 1) { G.body += n; const H = Game.hs; if (H) H.body[H.turn - 1] += n; if (G.vs) { const who = CREDIT != null ? CREDIT : W && W.lastCredit; if (who != null) { G.vs[who] += n; if (W) W.lastCredit = who; } Hud.dirty = true; } } // in 2 Player each kill goes to whoever is flying
 function launchRocket(x, y, crew, mega) {
   const D = FOES.teddyRocket, R = BUILDS.rocket, k = 1 + G.sector * R.perSector.speed;
   const f = spawnFoe('teddyRocket', x, y, { crew: mega && crew ? Math.max(crew, D.megaCrew) : crew, vy: -20, vx: 0, spd: D.speed * k, hearts: D.hearts + G.sector * R.perSector.hearts, mega, volleyT: D.megaVolley });
@@ -1273,7 +1316,8 @@ function pickTarget(x, r, not) {
   return best;
 }
 const fortAt = x => W.builds.find(b => b.type === 'fort' && b.state === 'live' && !b.dead && Math.abs(b.x - x) < BUILDS.fort.shield);
-function lightStrike(x, y, kind, s) {
+function lightStrike(x, y, kind, s) { const pc = CREDIT; if (s && s.owner != null) CREDIT = s.owner; try { lightStrike0(x, y, kind, s); } finally { CREDIT = pc; } }
+function lightStrike0(x, y, kind, s) {
   const K = STRIKES[kind] || STRIKES.dart;
   const fort = kind !== 'lance' && kind !== 'meteor' && fortAt(x);
   if (fort) { // the pillow fort soaks it up
@@ -1292,30 +1336,31 @@ function lightStrike(x, y, kind, s) {
       strikeArea(x, K.killR, K.dmg); W.fx.push({ kind: 'lance', x, y, t: 0, life: 0.35, col: K.col }); addShake(2); Snd.play('beam'); break;
     case 'rain':
       if (!s || !s.drop) { // split into drops that fall from just above
-        for (let i = 0; i < K.drops; i++) { const tx = clamp(x + rnd(-K.spread, K.spread), F.x0 + 4, F.x0 + F.w - 4); W.sparks.push({ kind: 'spark', state: 'fly', strike: 'rain', drop: true, fx: x, fy: y - 30, x, y: y - 30, tx, ty: planetTop(tx), ft: -i * 0.12, dur: 0.35, arc: 6, t: 0 }); }
+        for (let i = 0; i < K.drops; i++) { const tx = clamp(x + rnd(-K.spread, K.spread), F.x0 + 4, F.x0 + F.w - 4); W.sparks.push({ kind: 'spark', state: 'fly', strike: 'rain', drop: true, owner: CREDIT, fx: x, fy: y - 30, x, y: y - 30, tx, ty: planetTop(tx), ft: -i * 0.12, dur: 0.35, arc: 6, t: 0 }); }
         Snd.play('tink');
       } else { strikeArea(x, K.killR, K.dmg); burst(x, y - 1, 4, [K.col, '#ffffff'], 30, 0.3); }
       break;
     case 'ricochet': {
       strikeArea(x, K.killR, K.dmg); burst(x, y - 2, 5, [K.col, '#ffffff'], 40, 0.3);
       const hops = s && s.hops != null ? s.hops : K.hops;
-      if (hops > 0) { const tg = pickTarget(x, K.hopR, s && s.target); if (tg && Math.abs(tg.x - x) > 3) W.sparks.push({ kind: 'spark', state: 'fly', strike: 'ricochet', hops: hops - 1, target: tg, fx: x, fy: y - 2, x, y, tx: tg.x, ty: planetTop(tg.x), ft: 0, dur: 0.3, arc: 14, t: 0 }); }
+      if (hops > 0) { const tg = pickTarget(x, K.hopR, s && s.target); if (tg && Math.abs(tg.x - x) > 3) W.sparks.push({ kind: 'spark', state: 'fly', strike: 'ricochet', owner: CREDIT, hops: hops - 1, target: tg, fx: x, fy: y - 2, x, y, tx: tg.x, ty: planetTop(tg.x), ft: 0, dur: 0.3, arc: 14, t: 0 }); }
       Snd.play('tink'); break;
     }
     case 'freeze':
-      for (const br of W.bears) if (!br.dead && !br.frozen && Math.abs(br.x - x) < K.killR) { br.frozen = K.freeze + rnd(0, 0.3); br.job = null; }
+      for (const br of W.bears) if (!br.dead && !br.frozen && Math.abs(br.x - x) < K.killR) { br.frozen = K.freeze + rnd(0, 0.3); br.frozenBy = CREDIT; br.job = null; }
       for (const b of W.builds) if (!b.dead && Math.abs(b.x - x) < K.killR + 5) { b.frozen = K.buildFreeze; hurtBuild(b, K.dmg); }
       for (const h of W.helpers) if (!h.dead && Math.abs(h.x - x) < K.killR) killHelper(h);
       W.fx.push({ kind: 'ring', x, y: y - 2, t: 0, life: 0.4, col: K.col, r: K.killR }); burst(x, y - 3, 10, ['#c8e8ff', '#ffffff', '#4de8ff'], 50, 0.5); Snd.play('tink'); break;
     case 'stampede':
-      W.rollers.push({ x, dir: s && s.fx > x ? -1 : 1, t: K.time, hit: new Set() }); Snd.play('land'); break;
+      W.rollers.push({ x, dir: s && s.fx > x ? -1 : 1, t: K.time, hit: new Set(), owner: CREDIT }); Snd.play('land'); break;
     default:
       strikeArea(x, K.killR, K.dmg); burst(x, y - 2, 4, [K.col, '#ffffff'], 35, 0.3);
   }
   scare(x, T.light.scareR);
   Hud.dirty = true;
 }
-function rollerTick(r, dt) {
+function rollerTick(r, dt) { const pc = CREDIT; CREDIT = r.owner; try { rollerTick0(r, dt); } finally { CREDIT = pc; } }
+function rollerTick0(r, dt) {
   const K = STRIKES.stampede; r.t -= dt; r.x += r.dir * K.speed * dt;
   if (r.x < F.x0 + 3 || r.x > F.x0 + F.w - 3) r.t = 0;
   const fort = fortAt(r.x); if (fort && Math.abs(fort.x - r.x) < 8) { hurtBuild(fort, STRIKES.stampede.dmg * 2); r.t = 0; burst(r.x, planetTop(r.x) - 4, 10, ['#ffbf8a', '#ffffff'], 50, 0.4); return; }
@@ -1334,7 +1379,7 @@ function updateBullets(dt) {
     if (b.bounce > 0 && (b.x < F.x0 + 2 || b.x > F.x0 + F.w - 2)) { b.vx = -b.vx; b.bounce--; b.x = clamp(b.x, F.x0 + 2, F.x0 + F.w - 2); }
     if (b.y < top || b.y > VH + 10 || b.x < F.x0 - 8 || b.x > F.x0 + F.w + 8) { b.dead = true; continue; }
     // shoot down soft enemy bullets
-    for (const e of W.eb) if (e.soft && !e.dead && (e.x - b.x) ** 2 + (e.y - b.y) ** 2 < (e.r + b.r + 1) ** 2) { if (--e.hp <= 0) { e.dead = true; if (e.bouncer || e.teddy) airKill(e); } b.dead = b.kind !== 'gev' || !e.dead; burst(e.x, e.y, 4, e.bubble ? ['#9fd8ff', '#ffffff'] : ['#ff9a2e', '#ffffff'], 30, 0.25); break; }
+    for (const e of W.eb) if (e.soft && !e.dead && (e.x - b.x) ** 2 + (e.y - b.y) ** 2 < (e.r + b.r + 1) ** 2) { if (--e.hp <= 0) { e.dead = true; if (e.bouncer || e.teddy) { const pc = CREDIT; CREDIT = b.owner; airKill(e); CREDIT = pc; } } b.dead = b.kind !== 'gev' || !e.dead; burst(e.x, e.y, 4, e.bubble ? ['#9fd8ff', '#ffffff'] : ['#ff9a2e', '#ffffff'], 30, 0.25); break; }
     if (b.dead) continue;
     // boss body blocks
     if (W.boss && W.boss.segs) for (const sg of W.boss.segs) if ((sg.x - b.x) ** 2 + (sg.y - b.y) ** 2 < (sg.r + b.r) ** 2) { if (b.pierce > 0 && !(b.hitSeg === sg)) { b.pierce--; b.hitSeg = sg; } else if (b.hitSeg !== sg) { b.dead = true; burst(b.x, b.y, 2, ['#4de8ff', '#ffffff'], 25, 0.15); } break; }
@@ -1351,7 +1396,7 @@ function updateBullets(dt) {
   W.pb = W.pb.filter(b => !b.dead);
   for (const bm of W.beams) {
     bm.t -= dt; bm.x = bm.p.x;
-    for (const f of W.foes) if (!f.dead && !bm.hit.has(f) && Math.abs(f.x - bm.x) < f.r + 3 && f.y < bm.p.y) { bm.hit.add(f); hurtFoe(f, bm.dmg, { kind: 'beam' }); }
+    for (const f of W.foes) if (!f.dead && !bm.hit.has(f) && Math.abs(f.x - bm.x) < f.r + 3 && f.y < bm.p.y) { bm.hit.add(f); hurtFoe(f, bm.dmg, { kind: 'beam', owner: bm.p.id }); }
     for (const e of W.eb) if (e.soft && Math.abs(e.x - bm.x) < 4 && e.y < bm.p.y) e.dead = true;
   }
   W.beams = W.beams.filter(b => b.t > 0);
@@ -1795,7 +1840,8 @@ const Hud = {
     const hp = (pl, el, tag) => { let h = tag ? '<span class="tag">' + tag + '</span>' : ''; for (let i = 0; i < maxHp(); i++) h += '<img src="' + this.heart + '"' + (i < pl.hp ? '' : ' style="opacity:.22;filter:grayscale(1)"') + '>'; $(el).innerHTML = h; };
     const H = Game.hs;
     hp(G.players[0], 'hp1', H ? 'P' + H.turn : G.two ? 'P1' : ''); if (G.two) hp(G.players[1], 'hp2', 'P2'); else if (H) hp({ hp: H.hp[2 - H.turn] }, 'hp2', 'P' + (3 - H.turn)); else $('hp2').innerHTML = '';
-    if (H) $('bodyWrap').innerHTML = [1, 2].map(n => `<span style="color:${n === H.turn ? (n === 1 ? '#4de8ff' : '#ffe14d') : '#8a7a98'}">P${n} ${H.body[n - 1]}</span>`).join(' · ');
+    if (G.vs) $('bodyWrap').innerHTML = [1, 2].map(n => `<span style="color:${n === 1 ? '#4de8ff' : '#ffe14d'}">P${n} ${G.vs[n - 1]}</span>`).join(' · ');
+    else if (H) $('bodyWrap').innerHTML = [1, 2].map(n => `<span style="color:${n === H.turn ? (n === 1 ? '#4de8ff' : '#ffe14d') : '#8a7a98'}">P${n} ${H.body[n - 1]}</span>`).join(' · ');
     else if (!$('bodyTxt')) $('bodyWrap').innerHTML = 'BODY COUNT <span id="bodyTxt"></span>';
     $('secName').textContent = (G.sector + 1) + '. ' + sec().name.toUpperCase();
     $('quota').textContent = W && W.boss ? '' : 'POPPED ' + Math.min(W ? W.kills : 0, W ? W.quota : 0) + ' / ' + (W ? W.quota : 0);
@@ -1844,8 +1890,10 @@ const Game = {
   screen(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); },
   go(a) {
     switch (a) {
-      case 'start': this.hs = null; this.newGame(false); break;
-      case 'start2': this.hs = this.newHs(); this.newGame(false); break;   // 2 Player = one shared planet, swap pilots on every crash
+      case 'start': this.hs = null; this.mode2 = null; this.newGame(false); break;
+      case 'mode2': this.screen('mode2'); break;
+      case 'coop': case 'vs': this.hs = null; this.mode2 = a; this.newGame(true); break;
+      case 'start2': this.mode2 = null; this.hs = this.newHs(); this.newGame(false); break;   // 2 Player = one shared planet, swap pilots on every crash
       case 'hsGo': this.hsGo(); break;
       case 'options': this.optBack = 'title'; this.screen('options'); break;
       case 'pOptions': this.optBack = 'pause'; this.screen('options'); break;
@@ -1854,12 +1902,12 @@ const Game = {
       case 'quit': this.paused = false; this.toTitle(); break;
       case 'launch': this.launch(); break;
       case 'repair': this.repair(); break;
-      case 'again': if (this.hs) this.hs = this.newHs(); this.newGame(false); break;
+      case 'again': if (this.hs) this.hs = this.newHs(); this.newGame(!!this.mode2); break;
       case 'title': this.toTitle(); break;
     }
   },
   toTitle() { this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
-  newGame(two) { newRun(two); this.beginSector(0); },
+  newGame(two) { newRun(two); G.mode = two ? this.mode2 || 'coop' : null; if (G.mode === 'vs') G.vs = [0, 0]; this.beginSector(0); },
   beginSector(i) {
     startSector(i); this.scene = 'play'; this.screen(null); Hud.show(true); Hud.boss(null); Hud.swap(); Hud.dirty = true;
     W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint('SECTOR ' + (i + 1) + '<br>' + SECTORS[i].name.toUpperCase(), 2.4);
@@ -1869,9 +1917,11 @@ const Game = {
   bossIntro(type) { Boss.spawn(type); Dlg.start(type); },
   pause(on) { if (this.scene !== 'play') return; this.paused = on; this.screen(on ? 'pause' : null); },
   update(dt) {
+    Pads.poll();
+    if (!(this.scene === 'play' && W && !this.paused)) Pads.menu();
     if (this.scene === 'play' && W && !this.paused) {
       Dlg.tick(dt);
-      if (Input.hit('Escape', 'KeyP')) { this.pause(true); Input.endFrame(); return; }
+      if (Input.hit('Escape', 'KeyP') || Pads.any('start')) { this.pause(true); Input.endFrame(); return; }
       const P = G.players;
       // movement: in 1P both key sets drive P1; in 2P, WASD = P1, arrows = P2
       const k = (l, r, u, d) => [(Input.down(r) ? 1 : 0) - (Input.down(l) ? 1 : 0), (Input.down(d) ? 1 : 0) - (Input.down(u) ? 1 : 0)];
@@ -1882,8 +1932,12 @@ const Game = {
       // touch drag moves P1 directly
       const [tx, ty] = Input.takeTouch(), sc = VH / innerHeight * T.player.touchGain;
       if (!P[0].down) { P[0].x += tx * sc; P[0].y += ty * sc; }
+      const g1 = Pads.forPlayer(0, G.two), g2 = G.two ? Pads.forPlayer(1, true) : null;
+      if (g1) m1 = norm([clamp(m1[0] + g1.mx, -1, 1), clamp(m1[1] + g1.my, -1, 1)]);
       updatePlayer(P[0], dt, m1[0], m1[1]);
-      if (G.two) updatePlayer(P[1], dt, ...norm(arr));
+      if (G.two) { let m2 = arr; if (g2) m2 = [clamp(m2[0] + g2.mx, -1, 1), clamp(m2[1] + g2.my, -1, 1)]; updatePlayer(P[1], dt, ...norm(m2)); }
+      if (g1 && g1.swap) swapGun(P[0]);
+      if (g2 && g2.swap) swapGun(P[1]);
       if (G.two ? Input.hit('KeyF') : Input.hit('KeyX', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyJ')) swapGun(P[0]);
       if (G.two && Input.hit('KeyL', 'Slash', 'Numpad0')) swapGun(P[1]);
       if (W.state !== 'talk' && W.state !== 'bossIntro') updateWorld(dt);
@@ -1902,7 +1956,7 @@ const Game = {
     this.scene = 'over'; Hud.show(false); Hud.boss(null);
     const tk = G.body, rank = RANKS.filter(r => tk >= r[0]).pop()[1];
     const best = save.best || 0; if (tk > best) { save.best = tk; writeSave(); }
-    if (this.hs) return this.hsResults(won);
+    if (this.hs || G.vs) return this.hsResults(won);
     $('over').innerHTML = `<h2>${won ? 'Snugglebury is quiet' : 'Saucer down'}</h2>
       <div class="small" style="font-size:14px;color:#fff">Body count: <b style="color:#ff5ca8">${tk}</b><br>Buildings wrecked: ${G.wrecked}<br>Glow caught: ${G.freed}<br>Wishes popped: ${G.killsTotal}<br>Reached: ${G.sector + 1}. ${sec().name}</div>
       <h2 style="color:#4de8ff;font-size:20px">${rank}</h2>
@@ -1937,7 +1991,7 @@ const Game = {
     if (W.state === 'talk' || W.state === 'bossIntro') { W.state = W.state === 'talk' ? 'play' : W.state; if (W.state === 'bossIntro') Boss.spawn(sec().boss); }
   },
   hsResults(won) {
-    const H = this.hs, [a, b] = H.body, w = a === b ? 0 : a > b ? 1 : 2;
+    const H = this.hs || { body: G.vs }, [a, b] = H.body, w = a === b ? 0 : a > b ? 1 : 2;
     const card = n => { const r = H.body[n - 1], rank = RANKS.filter(k => r >= k[0]).pop()[1]; return `<div class="small" style="font-size:13px;color:#fff;min-width:140px"><b style="color:${n === 1 ? '#4de8ff' : '#ffe14d'};font-family:SilkB">PLAYER ${n}</b><br>Body count <b style="color:#ff5ca8">${r}</b><br>${rank}</div>`; };
     $('over').innerHTML = `<h2>${w ? 'Player ' + w + ' wins!' : 'A tie!'}</h2><div class="small">${won ? 'Snugglebury is quiet' : 'Both saucers down'} · reached sector ${G.sector + 1}</div><div class="row">${card(1)}${card(2)}</div>
       <button class="mb go" data-go="again">Again</button><button class="mb alt" data-go="title">Title</button>`;
