@@ -540,12 +540,12 @@ const SPR = {}; // id -> {c: canvas, f: white flash canvas, w, h}
 function buildSprite(rows, map, outline = true) {
   const w = Math.max(...rows.map(r => r.length)), h = rows.length, o = outline ? 1 : 0;
   const c = document.createElement('canvas'); c.width = w + o * 2; c.height = h + o * 2;
-  const x = c.getContext('2d');
+  const x = c.getContext('2d', { willReadFrequently: true }); // CPU-backed: phones don't throw it away when the app goes to the background
   const solid = (i, j) => j >= 0 && j < h && i >= 0 && i < w && rows[j][i] && rows[j][i] !== '.';
   if (outline) { x.fillStyle = OUTLINE; for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) if (!solid(i, j) && (solid(i - 1, j) || solid(i + 1, j) || solid(i, j - 1) || solid(i, j + 1))) x.fillRect(i + o, j + o, 1, 1); }
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let ch = rows[j][i]; if (!ch || ch === '.') continue; if (map && map[ch]) ch = map[ch]; x.fillStyle = PAL[ch] || '#f0f'; x.fillRect(i + o, j + o, 1, 1); }
   const f = document.createElement('canvas'); f.width = c.width; f.height = c.height;
-  const fx = f.getContext('2d'); fx.drawImage(c, 0, 0); fx.globalCompositeOperation = 'source-in'; fx.fillStyle = '#fff'; fx.fillRect(0, 0, f.width, f.height);
+  const fx = f.getContext('2d', { willReadFrequently: true }); fx.drawImage(c, 0, 0); fx.globalCompositeOperation = 'source-in'; fx.fillStyle = '#fff'; fx.fillRect(0, 0, f.width, f.height);
   return { c, f, w: c.width, h: c.height };
 }
 function buildArt() {
@@ -1866,6 +1866,11 @@ const Game = {
   scene: 'title', speed: 1, paused: false, titleDoom: 12, dev: { god: false },
   init() {
     buildArt(); Planet.init(); Sky.init(); Render.init(); Input.init($('c')); Hud.init(); Dlg.init();
+    // Coming back from another app: phones can wipe cached images, so redraw every sprite and background cache
+    const revive = () => { buildArt(); Sky.nebFor = ''; Planet.cv = null; Hud.init(); if (G) { Hud.swap(); Hud.dirty = true; } Render.resize(); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revive(); });
+    addEventListener('pageshow', revive); addEventListener('focus', revive);
+    $('c').addEventListener('contextrestored', revive);
     document.body.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { Snd.init(); Snd.play('blip'); this.go(b.dataset.go); } });
     $('swapBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Snd.init(); if (G && W && this.scene === 'play') swapGun(G.players[0]); });
     $('pauseBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); this.pause(true); });
