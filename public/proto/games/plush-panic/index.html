@@ -156,6 +156,7 @@ const T = {
   planet: { surfaceFrac: 0.19, bloomU: 7, bloomV: 11, bloomTime: 0.5, fullDoom: 700, hatch: 4 },  // fullDoom: body count at which the whole planet is scorched; hatch: cubs from a landed pod
   bears: { start: 10, perSector: 3, cap: 28, speed: [6, 14], fleeSpeed: 42, fleeTime: 1.4, jobSpeed: 1.6 },
   homes: { first: 2.5, every: [6, 9], maxBase: 2, perSector: 1 },  // home-building runs on its own timer
+  helpers: { cap: 8, buildRate: 0.12, orderEvery: [5, 8], fireEvery: [2.6, 3.6], fireCut: 0.07, windup: 0.6, speed: 12, shotSpeed: 50, extraEvery: 3 },  // enemies that get past you land and help the bears: build speed, how often they order a build, shooting
   builds: { first: 5, every: [9, 13], everyCut: 0.07, maxBase: 1, crew: 3, rate: 0.085, minGap: 18 },  // rate: build progress per builder per second
   drops: { orbChance: 0.05, heartChance: 0.03, orbTime: 8, gevBoost: 2, cheBoost: 2 },
   ebullet: { speed: 72, fastSpeed: 105 },
@@ -210,6 +211,17 @@ const STRIKES = {
   stampede: { name: 'Stampede',    col: '#ffbf8a', killR: 5,  dmg: 2, speed: 95, time: 1.3 },     // rocky horses: rolls along the ground
   meteor:   { name: 'Meteor',      col: '#ffffff', killR: 28, dmg: 3 },                          // bosses
 };
+// How each enemy type shoots up at you once it has landed (a fan aimed at you). extraEvery sectors adds one more shot.
+const HELPER_SHOTS = {
+  eyebat:   { n: 1, arc: 0,    col: '#ff5ca8', heart: true },
+  jelly:    { n: 5, arc: 1.6,  col: '#ff9a2e', soft: true, spd: 0.8 },
+  splitter: { n: 2, arc: 0.3,  col: '#9fd8ff' },
+  mini:     { n: 1, arc: 0,    col: '#ff5ce1' },
+  moth:     { n: 1, arc: 0,    col: '#ffe14d', spd: 1.4 },
+  flake:    { n: 4, arc: 1.0,  col: '#4de8ff', ice: true },
+  reindeer: { n: 3, arc: 0.5,  col: '#ffbf8a' },
+};
+const HELPER_SPR = { eyebat: 'eyebat', jelly: 'jelly', splitter: 'splitter', mini: 'mini', moth: 'moth', flake: 'flake', reindeer: 'deer' };
 const FOE_STRIKE = { teddyRocket: 'bomb', eyebat: 'dart', jelly: 'bomb', husk: 'lance', splitter: 'rain', mini: 'rain', moth: 'ricochet', flake: 'freeze', reindeer: 'stampede', wingeye: 'meteor', klawz: 'meteor', leviathan: 'meteor' };
 
 // Bear tribes: fur colour, shade, tummy symbol and symbol colour (palette keys).
@@ -280,6 +292,7 @@ const SAYS = {
   home:   ['Our home!', 'We just built that!', 'Not the houses!', 'Where will we sleep?'],
   cubs:   ['What about the children??', 'Protect the cubs!', 'They are just babies!'],
   arming: ['We have to defend ourselves!', 'We never wanted this!', 'Build the cannon... I guess.'],
+  helper: ['A friend from the sky!', 'Help us build!', 'You came to help us!', 'Welcome, friend!', 'Grab a hammer!'],
   idle:   ["We don't want to hurt you!", 'Is someone up there?', 'Go away, please!', 'We were here first!'],
 };
 const SAY = { gap: 2.2, life: 2.2, idleEvery: [5, 9] }; // seconds between bubbles, how long one stays up, how often a bear calls out unprompted
@@ -655,7 +668,7 @@ const maxHp = () => T.player.hp + lvl('t_beauty');
 function startSector(i) {
   G.sector = i;
   const S = SECTORS[i];
-  W = { t: 0, foes: [], pb: [], eb: [], sparks: [], parts: [], fx: [], beams: [], kills: 0, quota: S.quota, spawnT: T.director.firstGroup, state: 'play', boss: null, bossDone: false, shake: 0, flash: 0, clearT: 0, overT: 0, noSpawn: false, noBuild: false, bears: [], builds: [], rollers: [], orderT: T.builds.first, homeT: T.homes.first, sayT: 1.5, idleSayT: rnd(...SAY.idleEvery) };
+  W = { t: 0, foes: [], pb: [], eb: [], sparks: [], parts: [], fx: [], beams: [], kills: 0, quota: S.quota, spawnT: T.director.firstGroup, state: 'play', boss: null, bossDone: false, shake: 0, flash: 0, clearT: 0, overT: 0, noSpawn: false, noBuild: false, bears: [], builds: [], rollers: [], helpers: [], orderT: T.builds.first, homeT: T.homes.first, sayT: 1.5, idleSayT: rnd(...SAY.idleEvery) };
   initFolk();
   G.players.forEach((p, k) => { p.x = F.x0 + F.w * (G.two ? (k ? 0.65 : 0.35) : 0.5); p.y = VH - surfH() - 70; p.iT = 1; p.down = p.hp <= 0 ? true : false; p.orb = { gev: 0, che: 0 }; });
   G.players.forEach(p => { if (p.down && !Game.hs) { p.down = false; p.hp = 1; } }); // a fallen partner comes back for the next sector
@@ -860,6 +873,8 @@ function updateFoe(f, dt) {
       break;
     }
   }
+  // got past you and touched the ground: lands and helps the bears
+  if (!f.dead && !f.gone && HELPER_SHOTS[f.type] && f.y + 3 >= planetTop(f.x) && f.x > F.x0 && f.x < F.x0 + F.w) { landFoe(f.type, f.x, f.y); f.gone = true; return; }
   // body contact
   if (!f.dead && !f.gone && f.y > 0) for (const p of alive()) if ((p.x - f.x) ** 2 + (p.y - f.y) ** 2 < (f.r * 0.8 + T.player.hitR) ** 2) hurtPlayer(p);
 }
@@ -885,6 +900,46 @@ function huskLands(f) { // a pod that reaches the ground hatches new cubs and ma
   for (let i = 0; i < T.planet.hatch; i++) { const b = spawnBear(clamp(f.x + rnd(-8, 8), F.x0 + 6, F.x0 + F.w - 6)); if (b) { b.flee = 0.6; b.dir = i % 2 ? 1 : -1; } }
   burst(f.x, f.y, 24, ['#c3a8ff', '#ffa3d1', '#ffffff', '#ffe14d'], 60, 0.8, 2); addShake(4); Snd.play('land');
   popText(f.x, f.y - 10, '+' + T.planet.hatch + ' CUBS', '#ffa3d1'); bearSay('cubs', f.x, true); Hud.dirty = true;
+}
+function landFoe(type, x, y) {
+  x = clamp(x, F.x0 + 6, F.x0 + F.w - 6); const gy = planetTop(x);
+  burst(x, gy - 3, 12, ['#ffe14d', '#ffffff', '#ffa3d1'], 50, 0.5); Snd.play('land'); addShake(1);
+  if (W.helpers.length >= T.helpers.cap) return null;
+  const H = T.helpers, h = { type, x, dir: Math.random() < 0.5 ? -1 : 1, t: 0, job: null, state: 'walk', warn: 0, fireT: rnd(...H.fireEvery), orderT: rnd(...H.orderEvery) * 0.5, turnT: rnd(1, 3), dead: false };
+  W.helpers.push(h); popText(x, gy - 18, 'LANDED!', '#ffe14d'); bearSay('helper', x, true); Hud.dirty = true;
+  return h;
+}
+function helperShoot(h) {
+  const K = HELPER_SHOTS[h.type], P = nearestP(h.x, planetTop(h.x)); if (!P) return;
+  const y = planetTop(h.x) - 9, n = K.n + Math.floor(G.sector / T.helpers.extraEvery), base = aimAt(h.x, y, P), arc = K.arc || (n > 1 ? 0.3 : 0);
+  for (let i = 0; i < n; i++) enemyShot(h.x, y, base + (n > 1 ? (i / (n - 1) - 0.5) * arc : 0), T.helpers.shotSpeed * (K.spd || 1) * (1 + G.sector * 0.05), { col: K.col, heart: K.heart, soft: K.soft, ice: K.ice, hp: 1 });
+  Snd.play('blip');
+}
+function updateHelpers(dt) {
+  const H = T.helpers, fighting = W.state === 'play' || W.state === 'boss';
+  for (const h of W.helpers) {
+    h.t += dt;
+    if (h.job && (h.job.dead || h.job.state !== 'build')) h.job = null;
+    if (!h.job) { let bd = 1e9; for (const b of W.builds) if (!b.dead && b.state === 'build' && Math.abs(b.x - h.x) < bd) { bd = Math.abs(b.x - h.x); h.job = b; } }
+    if (h.job) {
+      const d = h.job.x - h.x;
+      if (Math.abs(d) > 5) { h.state = 'walk'; h.dir = Math.sign(d); h.x += h.dir * H.speed * 1.5 * dt; }
+      else { h.state = 'build'; h.job.prog += H.buildRate * (BUILDS[h.job.type].buildMul || 1) * dt; if (Math.random() < dt * 3) { burst(h.job.x + rnd(-3, 3), planetTop(h.job.x) - rnd(4, 10), 1, ['#ffe14d', '#ffffff'], 20, 0.2); Snd.play('build'); } }
+    } else {
+      h.state = 'walk'; h.x += h.dir * H.speed * 0.5 * dt; h.turnT -= dt; if (h.turnT <= 0) { h.turnT = rnd(1.5, 4); if (Math.random() < 0.5) h.dir = -h.dir; }
+      if (!W.noBuild && fighting) { h.orderT -= dt; if (h.orderT <= 0) { h.orderT = rnd(...H.orderEvery); const b = orderBuild(); if (b) { h.job = b; popText(b.x, planetTop(b.x) - 16, 'BUILD IT!', '#ffe14d'); } } }
+    }
+    if (h.x < F.x0 + 5) { h.x = F.x0 + 5; h.dir = 1; } if (h.x > F.x0 + F.w - 5) { h.x = F.x0 + F.w - 5; h.dir = -1; }
+    if (fighting && alive().length) {
+      h.fireT -= dt; h.warn = h.fireT < H.windup ? 1 : 0;
+      if (h.fireT <= 0) { helperShoot(h); h.fireT = rnd(...H.fireEvery) * Math.max(0.4, 1 - G.sector * H.fireCut); h.warn = 0; }
+    } else h.warn = 0;
+  }
+  W.helpers = W.helpers.filter(h => !h.dead);
+}
+function killHelper(h) {
+  if (h.dead) return; h.dead = true; const gy = planetTop(h.x);
+  burst(h.x, gy - 5, 14, ['#ffe14d', '#ffffff', HELPER_SHOTS[h.type].col], 60, 0.5, 2); popText(h.x, gy - 14, 'POP', '#ffe14d'); Snd.play('pop'); Hud.dirty = true;
 }
 function hurtFoe(f, dmg, b) {
   if (f.dead || (f.type === 'leviathan' && f.enterT > 0)) return;
@@ -1011,6 +1066,7 @@ function updateFolk(dt) {
   W.builds = W.builds.filter(b => !b.dead);
   for (const r of W.rollers) rollerTick(r, dt);
   W.rollers = W.rollers.filter(r => r.t > 0);
+  updateHelpers(dt);
   W.sayT -= dt; W.idleSayT -= dt;
   if (W.idleSayT <= 0) { W.idleSayT = rnd(...SAY.idleEvery); const p = alive()[0]; if (p) bearSay('idle', p.x); }
   for (const q of W.fx) if (q.kind === 'say' && q.br && !q.br.dead) q.x = q.br.x;
@@ -1131,6 +1187,7 @@ function scare(x, r) { if (W.bears.some(br => !br.dead && Math.abs(br.x - x) < r
 function strikeArea(x, r, dmg) {
   for (const br of W.bears) if (!br.dead && Math.abs(br.x - x) < r) killBear(br);
   for (const b of W.builds) if (!b.dead && Math.abs(b.x - x) < r + 5) hurtBuild(b, dmg);
+  for (const h of W.helpers) if (!h.dead && Math.abs(h.x - x) < r + 2) killHelper(h);
 }
 // nearest bear or building within r of x (buildings under construction count too)
 function pickTarget(x, r, not) {
@@ -1172,6 +1229,7 @@ function lightStrike(x, y, kind, s) {
     case 'freeze':
       for (const br of W.bears) if (!br.dead && !br.frozen && Math.abs(br.x - x) < K.killR) { br.frozen = K.freeze + rnd(0, 0.3); br.job = null; }
       for (const b of W.builds) if (!b.dead && Math.abs(b.x - x) < K.killR + 5) { b.frozen = K.buildFreeze; hurtBuild(b, K.dmg); }
+      for (const h of W.helpers) if (!h.dead && Math.abs(h.x - x) < K.killR) killHelper(h);
       W.fx.push({ kind: 'ring', x, y: y - 2, t: 0, life: 0.4, col: K.col, r: K.killR }); burst(x, y - 3, 10, ['#c8e8ff', '#ffffff', '#4de8ff'], 50, 0.5); Snd.play('tink'); break;
     case 'stampede':
       W.rollers.push({ x, dir: s && s.fx > x ? -1 : 1, t: K.time, hit: new Set() }); Snd.play('land'); break;
@@ -1186,6 +1244,7 @@ function rollerTick(r, dt) {
   if (r.x < F.x0 + 3 || r.x > F.x0 + F.w - 3) r.t = 0;
   const fort = fortAt(r.x); if (fort && Math.abs(fort.x - r.x) < 8) { hurtBuild(fort, STRIKES.stampede.dmg * 2); r.t = 0; burst(r.x, planetTop(r.x) - 4, 10, ['#ffbf8a', '#ffffff'], 50, 0.4); return; }
   for (const br of W.bears) if (!br.dead && Math.abs(br.x - r.x) < K.killR) killBear(br);
+  for (const h of W.helpers) if (!h.dead && Math.abs(h.x - r.x) < K.killR) killHelper(h);
   for (const b of W.builds) if (!b.dead && !r.hit.has(b) && Math.abs(b.x - r.x) < 6) { r.hit.add(b); hurtBuild(b, K.dmg); }
   if (Math.random() < dt * 20) burst(r.x, planetTop(r.x) - 2, 1, ['#ffbf8a', '#ffffff', '#b07a4a'], 25, 0.3);
   scare(r.x, 16);
@@ -1501,6 +1560,13 @@ const Render = {
       if (br.job && br.state === 'walk') { c.fillStyle = OUTLINE; c.fillRect(x - 5, y - 9, 11, 3); c.fillStyle = br.job.type === 'hut' ? '#d49a66' : '#c8d6ff'; c.fillRect(x - 4, y - 8, 9, 1); } // carrying a plank
       if (br.state === 'build') { const up = ((br.t * 10) | 0) % 2; c.fillStyle = '#6b3b22'; c.fillRect(x + 4, y - 3 - up * 2, 1, 4); c.fillStyle = '#c8d6ff'; c.fillRect(x + 3, y - 4 - up * 2, 3, 2); } // hammer
       if (br.state === 'flee' && ((br.t * 6) | 0) % 2) { c.fillStyle = '#fff'; c.fillRect(x - 1, y - 11, 1, 3); c.fillRect(x + 1, y - 11, 1, 3); }
+    }
+    for (const h of W.helpers) { // landed enemies: same sprite, little hard hat
+      const id = HELPER_SPR[h.type], fr = ((h.t * (h.state === 'build' ? 10 : 5)) | 0) % 2, S = SPR[id + '0'], gy = planetTop(h.x), x = Math.round(h.x), y = Math.round(gy - S.h / 2 + 1 - (h.state === 'build' ? fr : 0));
+      drawSpr(c, id + fr, x, y, false, (h.type === 'moth' || h.type === 'reindeer') && h.dir < 0);
+      const top = Math.round(y - S.h / 2); c.fillStyle = OUTLINE; c.fillRect(x - 4, top - 3, 9, 4); c.fillStyle = '#ffd21f'; c.fillRect(x - 3, top - 2, 7, 2); c.fillRect(x - 4, top, 9, 1); c.fillStyle = '#fff6a8'; c.fillRect(x - 2, top - 2, 2, 1);
+      if (h.state === 'build') { const up = fr; c.fillStyle = '#6b3b22'; c.fillRect(x + 5, y - 1 - up * 2, 1, 4); c.fillStyle = '#c8d6ff'; c.fillRect(x + 4, y - 2 - up * 2, 3, 2); }
+      if (h.warn) this.bang(c, x, top - 13, t);
     }
     for (const r of W.rollers) { const gy = planetTop(r.x), x = Math.round(r.x), y = Math.round(gy - 4); disc(c, x, y, 5, OUTLINE); disc(c, x, y, 4, '#ffbf8a'); c.fillStyle = '#ffffff'; const a = r.t * 14 * r.dir; c.fillRect(Math.round(x + Math.cos(a) * 2), Math.round(y + Math.sin(a) * 2), 2, 2); }
   },
@@ -1838,7 +1904,7 @@ const Dev = {
     h += '<h4>PLAYER</h4><button data-a="hp+">+1 saucer</button><button data-a="hp-">-1 saucer</button><button data-a="god" class="' + (Game.dev.god ? 'on' : '') + '">God mode</button><button data-a="sp">+200 ✦</button><button data-a="body+">+50 bodies</button><button data-a="orbG">Grumble orb</button><button data-a="orbC">Giggle orb</button><button data-a="swap">Swap gun</button>';
     h += '<h4>TOY CHEST (click = +1 level, free)</h4>' + [...TREE.grumble, ...TREE.hush, ...TREE.giggle].map(n => '<button data-node="' + n.id + '">' + n.name + ' ' + lvl(n.id) + '/' + n.cost.length + '</button>').join('') + '<button data-a="treeAll">Max all</button><button data-a="treeNone">Reset tree</button>';
     h += '<h4>SPAWN</h4>' + spr('eyebat', 'eyebat0', 'Heart-bats') + spr('jelly', 'jelly0', 'Gumdrop') + spr('husk', 'husk0', 'Cub pods') + spr('splitter', 'splitter0', 'Rain cloud') + spr('mini', 'mini0', 'Puffs') + spr('swarm', 'mini0', 'Puff swarm') + spr('column', 'husk0', 'Pod column') + spr('moth', 'moth0', 'Candy moths') + spr('flake', 'flake0', 'Sugar flakes') + spr('reindeer', 'deer0', 'Rocky horses') + '<button data-rocket="mega"><img src="' + sprURL('rocketBig', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Mega rocket</button><button data-rocket="1"><img src="' + sprURL('rocketF', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Teddy rocket</button>' + '<div class="st">Light strikes: heart-bat = dart, gumdrop = sugar bomb, pod = night lance, cloud/puff = acid rain, moth = ricochet, flake = deep freeze, horse = stampede, bosses = meteor. Weak to Giggle: heart-bats, puffs, moths, horses, Gran-Gran. Weak to Grumble: pods, gumdrops, flakes, Jangles, the Scarf.</div>';
-    h += '<h4>PLANET</h4>' + TRIBE_IDS.map(id => '<button data-bear="' + id + '"><img src="' + sprURL('bear_' + id + '0', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + TRIBES[id].name + '</button>').join('') + BUILD_IDS.map(id => '<button data-build="' + id + '"><img src="' + sprURL(id === 'hut' ? 'cottage' : id, 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + BUILDS[id].name + '</button>').join('') + '<button data-a="builtAll">Finish all builds</button><button data-a="bearsKill">Kill all bears</button><button data-a="buildsKill">Wreck all buildings</button><button data-a="nobuild" class="' + (W && W.noBuild ? 'on' : '') + '">Stop building</button>';
+    h += '<h4>PLANET</h4>' + TRIBE_IDS.map(id => '<button data-bear="' + id + '"><img src="' + sprURL('bear_' + id + '0', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + TRIBES[id].name + '</button>').join('') + BUILD_IDS.map(id => '<button data-build="' + id + '"><img src="' + sprURL(id === 'hut' ? 'cottage' : id, 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + BUILDS[id].name + '</button>').join('') + '<button data-a="builtAll">Finish all builds</button><button data-a="bearsKill">Kill all bears</button><button data-a="buildsKill">Wreck all buildings</button><button data-a="land">Land an enemy (helper)</button><button data-a="nobuild" class="' + (W && W.noBuild ? 'on' : '') + '">Stop building</button>';
     h += '<br>Drop light: ' + Object.keys(STRIKES).map(k => '<button data-strike="' + k + '">' + STRIKES[k].name + '</button>').join('');
     h += '<br><button data-boss="wingeye">Boss: Gran-Gran Fuzz</button><button data-boss="klawz">Boss: Jangles in the Box</button><button data-boss="leviathan">Boss: The Forever Scarf</button><button data-a="boss50">Boss to 50%</button><button data-a="kill">Kill all</button><button data-a="bul">Clear bullets</button><button data-a="sparks">Shower of glow</button>';
     h += '<h4>WORLD</h4><button data-a="nospawn" class="' + (W && W.noSpawn ? 'on' : '') + '">Stop spawns</button>';
@@ -1878,6 +1944,7 @@ const Dev = {
       case 'bearsKill': if (W) for (const br of W.bears.slice()) killBear(br); break;
       case 'buildsKill': if (W) for (const b of W.builds.slice()) hurtBuild(b, 999); break;
       case 'nobuild': this.ensure(); W.noBuild = !W.noBuild; break;
+      case 'land': this.ensure(); landFoe(pick(Object.keys(HELPER_SHOTS)), fieldX(), 0); break;
       case 'orbG': case 'orbC': this.ensure(); G.players[0].orb[a === 'orbG' ? 'gev' : 'che'] = T.drops.orbTime; break;
       case 'swap': if (G && W) swapGun(G.players[0]); break;
       case 'treeAll': if (!G) newRun(false); for (const n of [...TREE.grumble, ...TREE.hush, ...TREE.giggle]) G.tree[n.id] = n.cost.length; if (Game.scene === 'tree') Game.drawTree(); break;
@@ -1897,7 +1964,7 @@ const Dev = {
     if (!this.open) return; this.acc += dt; if (this.acc < 0.25) return; this.acc = 0;
     const el = $('devSt'); if (!el) return;
     if (!G || !W) { el.textContent = 'Scene: ' + Game.scene; return; }
-    el.textContent = `Scene: ${Game.scene} · state: ${W.state}\nSector ${G.sector + 1} ${sec().name} · popped ${W.kills}/${W.quota}\nFoes ${W.foes.length} · enemy bullets ${W.eb.length} · my bullets ${W.pb.length} · sparks ${W.sparks.length}\nBears ${W.bears.length} · buildings ${W.builds.length} (${W.builds.filter(b => b.state === 'build').length} going up) · next order ${W.orderT.toFixed(1)}s\nBody count ${G.body} · doom ${G.doom.toFixed(0)}% · wrecked ${G.wrecked} · ✦ ${G.sparks} · time ${W.t.toFixed(0)}s` + (W.boss ? `\nBoss ${W.boss.type} ${Math.ceil(W.boss.hp)}/${Math.ceil(W.boss.max)} pattern ${W.boss.pat}` : '');
+    el.textContent = `Scene: ${Game.scene} · state: ${W.state}\nSector ${G.sector + 1} ${sec().name} · popped ${W.kills}/${W.quota}\nFoes ${W.foes.length} · enemy bullets ${W.eb.length} · my bullets ${W.pb.length} · sparks ${W.sparks.length}\nBears ${W.bears.length} · buildings ${W.builds.length} (${W.builds.filter(b => b.state === 'build').length} going up) · helpers ${W.helpers.length} · next order ${W.orderT.toFixed(1)}s\nBody count ${G.body} · doom ${G.doom.toFixed(0)}% · wrecked ${G.wrecked} · ✦ ${G.sparks} · time ${W.t.toFixed(0)}s` + (W.boss ? `\nBoss ${W.boss.type} ${Math.ceil(W.boss.hp)}/${Math.ceil(W.boss.max)} pattern ${W.boss.pat}` : '');
   },
 };
 
