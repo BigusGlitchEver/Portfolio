@@ -179,6 +179,7 @@ const T = {
   ebullet: { speed: 72, fastSpeed: 105 },
   windup: 0.55,
   director: { cap: 14, firstGroup: 1.2 },
+  endless: { quota: 6, every: 0.9, minEvery: 1.2, cap: 2 },  // after the last region the run loops: each lap adds quota, spawns faster (x every), +cap foes on screen, and everything keeps scaling with the stage number
   shop: { repairCost: 40 },
   shake: 1,
 };
@@ -197,7 +198,14 @@ const FOES = {
   klawz:    { name: 'JANGLES IN THE BOX', weak: 'gev', hp: 520, sparks: 110, r: 13, boss: true },
   teddyRocket: { name: 'Teddy Rocket', hp: 6, sparks: 3, r: 5, noQuota: true, speed: 70, fuse: 5, hearts: 10, megaHp: 2.5, megaCrew: 5, megaVolley: 1.1 },
   leviathan:{ name: 'THE FOREVER SCARF', weak: 'gev', hp: 640, sparks: 140, r: 12, boss: true, segs: 40, segGap: 6 },
+  mallow:   { name: 'MAMA MALLOW', weak: 'che', hp: 780, sparks: 160, r: 18, boss: true },
+  // Mini bosses: a giant crowned version of a normal wish. moves = attack cycle (fan / ring / spiral / summon), moves2 = cycle under half health.
+  bigBetty:     { name: 'BIG BAT BETTY',     weak: 'che', hp: 90,  sparks: 30, r: 14, boss: true, mini: true, spr: 'eyebat', anim: 8,  scale: 3, col: '#ff5ca8', shot: { heart: true }, speed: 70, fan: 3, ring: 10, moves: ['fan', 'summon', 'fan', 'ring'], moves2: ['fan', 'spiral', 'summon', 'ring', 'fan'], summon: 'eyebat', sway: 0.7 },
+  flakeDuchess: { name: 'THE FLAKE DUCHESS', weak: 'gev', hp: 140, sparks: 40, r: 15, boss: true, mini: true, spr: 'flake',  anim: 4,  scale: 3, col: '#4de8ff', shot: { ice: true },   speed: 65, fan: 5, ring: 14, moves: ['ring', 'fan', 'summon', 'ring'], moves2: ['ring', 'spiral', 'fan', 'summon', 'ring'], summon: 'reindeer', sway: 0.5 },
+  motherMoth:   { name: 'MOTHER MOTH',       weak: 'che', hp: 170, sparks: 45, r: 15, boss: true, mini: true, spr: 'moth',   anim: 10, scale: 3, col: '#ffe14d', shot: {},              speed: 85, fan: 5, ring: 12, moves: ['fan', 'spiral', 'summon', 'fan'], moves2: ['spiral', 'fan', 'summon', 'ring', 'fan'], summon: 'moth', sway: 1.1 },
+  kingGumdrop:  { name: 'KING GUMDROP',      weak: 'gev', hp: 200, sparks: 50, r: 16, boss: true, mini: true, spr: 'jelly',  anim: 5,  scale: 3, col: '#ff9a2e', shot: { soft: true, r: 3 }, speed: 60, fan: 5, ring: 16, moves: ['ring', 'fan', 'summon', 'ring', 'fan'], moves2: ['ring', 'spiral', 'summon', 'fan', 'ring'], summon: 'husk', sway: 0.5 },
 };
+const MINI_T = { fan: 3.2, ring: 2.8, spiral: 2.6, summon: 2, calm: 0.6, fanEvery: 0.9, ringEvery: 1.0, spiralEvery: 0.1 }; // seconds per move (+calm before half health), and gaps between volleys
 const FOE_IDS = ['eyebat', 'jelly', 'husk', 'splitter', 'mini', 'moth', 'flake', 'reindeer'];
 
 // Things the bears build on the planet. Only your light can wreck them.
@@ -239,7 +247,7 @@ const HELPER_SHOTS = {
   reindeer: { n: 3, arc: 0.5,  col: '#ffbf8a' },
 };
 const HELPER_SPR = { eyebat: 'eyebat', jelly: 'jelly', splitter: 'splitter', mini: 'mini', moth: 'moth', flake: 'flake', reindeer: 'deer' };
-const FOE_STRIKE = { teddyRocket: 'bomb', eyebat: 'dart', jelly: 'bomb', husk: 'lance', splitter: 'rain', mini: 'rain', moth: 'ricochet', flake: 'freeze', reindeer: 'stampede', wingeye: 'meteor', klawz: 'meteor', leviathan: 'meteor' };
+const FOE_STRIKE = { teddyRocket: 'bomb', eyebat: 'dart', jelly: 'bomb', husk: 'lance', splitter: 'rain', mini: 'rain', moth: 'ricochet', flake: 'freeze', reindeer: 'stampede', wingeye: 'meteor', klawz: 'meteor', leviathan: 'meteor', mallow: 'meteor', bigBetty: 'dart', flakeDuchess: 'freeze', motherMoth: 'ricochet', kingGumdrop: 'bomb' };
 
 // Bear tribes: fur colour, shade, tummy symbol and symbol colour (palette keys).
 const TRIBES = {
@@ -253,14 +261,25 @@ const TRIBES = {
 };
 const TRIBE_IDS = Object.keys(TRIBES);
 
-// Sectors (one run = these in order). mix = chance weights for each wish group. builds = what the bears build. huts = huts on the ground at the start.
+// Regions: each has its own background (bg), planet colours and a mini boss then a boss. The run plays the sectors in order, then loops (a new lap is harder).
+const REGIONS = {
+  cosmos: { name: 'Cuddle Cosmos',    bg: 'cosmos', land: ['#8ff0c0', '#ffa3d1', '#ffd36b', '#c3a8ff', '#ffffff'], sea: ['#5aa8ff', '#7fc0ff', '#9fd8ff'], rim: '#ff9ad5' },
+  snow:   { name: 'Snowglobe Hollow', bg: 'snow',   land: ['#d8ecff', '#ffd8f0', '#b8d4f8', '#ffffff', '#f4faff'], sea: ['#3a78c8', '#5a9ae0', '#8ac0f0'], rim: '#c8e8ff' },
+  dream:  { name: 'Dreamdeep',        bg: 'dream',  land: ['#8fd8c0', '#c3a8ff', '#ffd36b', '#9fb0ff', '#ffe8ff'], sea: ['#3a3a9a', '#5050b8', '#7070d0'], rim: '#c3a8ff' },
+  sugar:  { name: 'Sugarburn Wastes', bg: 'sugar',  land: ['#ffbf6b', '#ff9a5a', '#ffe08a', '#e87a5a', '#fff0c0'], sea: ['#c85a2a', '#e07a3a', '#ff9a4a'], rim: '#ffbf8a' },
+};
+// Sectors in order. mix = chance weights for each wish group. builds = what the bears build. huts = homes at the start. boss = mini boss or boss at the end.
 const SECTORS = [
-  { name: 'Lullaby Orbit',   quota: 26, every: 2.6, mix: { eyebat: 5, swarm: 3, column: 2, husk: 2 },                          builds: { hugger: 2, fort: 1, trampoline: 1 }, huts: 3, sky: ['#120a2a', '#3a1450'], neb: '#ff5ce1', tricks: [] },
-  { name: 'The Pillow Belt', quota: 34, every: 2.4, mix: { eyebat: 4, swarm: 3, column: 2, husk: 3, jelly: 2 },                 builds: { hugger: 3, lolly: 1, fort: 1, trampoline: 1, bubbler: 1, rocket: 1 }, huts: 3, sky: ['#0a1430', '#24406a'], neb: '#9fd8ff', tricks: ['batSpread'] },
-  { name: 'Bubblegum Nebula',quota: 36, every: 2.3, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 2 },    builds: { hugger: 2, lolly: 2, rocket: 2, fort: 1, bubbler: 1, catapult: 2 }, huts: 4, sky: ['#2a0626', '#5a1048'], neb: '#ff9ad5', tricks: ['batSpread', 'cannonSpread'], boss: 'wingeye' },
-  { name: 'Nightlight Sky',  quota: 42, every: 2.1, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 3, moth: 3 }, builds: { hugger: 2, lolly: 2, rainbow: 1, rocket: 2, catapult: 2, fort: 1, trampoline: 1, mecha: 1 }, huts: 4, sky: ['#050816', '#1a1a3a'], neb: '#ffe14d', tricks: ['batSpread', 'jellyHard', 'huskSpit', 'cannonSpread'] },
-  { name: 'Frosty Nursery',  quota: 40, every: 2.1, mix: { flake: 4, reindeer: 3, swarm: 3, column: 2, eyebat: 2, husk: 2, jelly: 2 }, builds: { hugger: 2, lolly: 1, rainbow: 2, rocket: 2, bubbler: 2, catapult: 1, fort: 2, trampoline: 2, mecha: 1 }, huts: 4, sky: ['#0a1a3a', '#3a6a9a'], neb: '#ffffff', snow: true, tricks: ['batSpread', 'jellyHard', 'huskSpit', 'cannonSpread'], boss: 'klawz' },
-  { name: 'The Yarn Sea',    quota: 40, every: 2.0, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 3, moth: 4 }, builds: { hugger: 2, lolly: 2, rainbow: 2, rocket: 3, bubbler: 2, catapult: 2, fort: 2, trampoline: 2, mecha: 2 }, huts: 5, sky: ['#10061a', '#3a0f5c'], neb: '#c35cff', moon: true, tricks: ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread', 'lollyTwin'], boss: 'leviathan' },
+  { region: 'cosmos', name: 'Lullaby Orbit',    quota: 26, every: 2.6, mix: { eyebat: 5, swarm: 3, column: 2, husk: 2 },                          builds: { hugger: 2, fort: 1, trampoline: 1 }, huts: 3, sky: ['#120a2a', '#3a1450'], neb: '#ff5ce1', tricks: [] },
+  { region: 'cosmos', name: 'The Pillow Belt',  quota: 32, every: 2.4, mix: { eyebat: 4, swarm: 3, column: 2, husk: 3, jelly: 2 },                 builds: { hugger: 3, lolly: 1, fort: 1, trampoline: 1, bubbler: 1, rocket: 1 }, huts: 3, sky: ['#0a1430', '#24406a'], neb: '#9fd8ff', tricks: ['batSpread'], boss: 'bigBetty' },
+  { region: 'cosmos', name: 'Bubblegum Nebula', quota: 36, every: 2.3, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 2 },    builds: { hugger: 2, lolly: 2, rocket: 2, fort: 1, bubbler: 1, catapult: 2 }, huts: 4, sky: ['#2a0626', '#5a1048'], neb: '#ff9ad5', tricks: ['batSpread', 'cannonSpread'], boss: 'wingeye' },
+  { region: 'snow',   name: 'Frosty Nursery',   quota: 38, every: 2.2, mix: { flake: 4, reindeer: 3, swarm: 3, column: 2, eyebat: 2, husk: 2, jelly: 2 }, builds: { hugger: 2, lolly: 1, rainbow: 2, rocket: 2, bubbler: 2, catapult: 1, fort: 2, trampoline: 2 }, huts: 4, sky: ['#0a1a3a', '#3a6a9a'], neb: '#ffffff', snow: true, tricks: ['batSpread', 'jellyHard', 'cannonSpread'], boss: 'flakeDuchess' },
+  { region: 'snow',   name: 'Mitten Peaks',     quota: 40, every: 2.1, mix: { flake: 4, reindeer: 4, swarm: 3, column: 2, eyebat: 2, husk: 2, jelly: 3, splitter: 2 }, builds: { hugger: 2, lolly: 2, rainbow: 2, rocket: 2, bubbler: 2, catapult: 2, fort: 2, trampoline: 2, mecha: 1 }, huts: 5, sky: ['#081430', '#5a86b8'], neb: '#c8e8ff', snow: true, tricks: ['batSpread', 'jellyHard', 'huskSpit', 'cannonSpread'], boss: 'klawz' },
+  { region: 'dream',  name: 'Nightlight Sky',   quota: 40, every: 2.1, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 3, moth: 3 }, builds: { hugger: 2, lolly: 2, rainbow: 1, rocket: 2, catapult: 2, fort: 1, trampoline: 1, mecha: 1 }, huts: 4, sky: ['#050816', '#1a1a3a'], neb: '#ffe14d', tricks: ['batSpread', 'jellyHard', 'huskSpit', 'cannonSpread'] },
+  { region: 'dream',  name: 'Pajama Reef',      quota: 42, every: 2.0, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 2, moth: 5, flake: 2 }, builds: { hugger: 2, lolly: 2, rainbow: 2, rocket: 2, bubbler: 3, catapult: 2, fort: 2, trampoline: 2, mecha: 1 }, huts: 5, sky: ['#140a2e', '#4a2a6a'], neb: '#9fd8ff', tricks: ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread'], boss: 'motherMoth' },
+  { region: 'dream',  name: 'The Yarn Sea',     quota: 42, every: 2.0, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 3, moth: 4 }, builds: { hugger: 2, lolly: 2, rainbow: 2, rocket: 3, bubbler: 2, catapult: 2, fort: 2, trampoline: 2, mecha: 2 }, huts: 5, sky: ['#10061a', '#3a0f5c'], neb: '#c35cff', moon: true, tricks: ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread', 'lollyTwin'], boss: 'leviathan' },
+  { region: 'sugar',  name: 'Caramel Dunes',    quota: 44, every: 1.9, mix: { eyebat: 3, swarm: 3, column: 3, jelly: 4, splitter: 3, husk: 3, moth: 3, reindeer: 3 }, builds: { hugger: 3, lolly: 2, rainbow: 2, rocket: 3, bubbler: 2, catapult: 3, fort: 2, trampoline: 2, mecha: 2 }, huts: 5, sky: ['#3a0f1a', '#c8543a'], neb: '#ffbf8a', tricks: ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread', 'lollyTwin'], boss: 'kingGumdrop' },
+  { region: 'sugar',  name: 'Candy Volcano',    quota: 46, every: 1.8, mix: { eyebat: 3, swarm: 3, column: 3, jelly: 3, splitter: 3, husk: 3, moth: 3, reindeer: 3, flake: 2 }, builds: { hugger: 3, lolly: 2, rainbow: 3, rocket: 3, bubbler: 2, catapult: 3, fort: 2, trampoline: 2, mecha: 3 }, huts: 6, sky: ['#2a0610', '#ff7a3a'], neb: '#ff9a2e', tricks: ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread', 'lollyTwin'], boss: 'mallow' },
 ];
 
 // The Toy Chest (shop between sectors): left = Grumble (focus gun), right = Giggle (spread gun), middle = Hush (needs both).
@@ -296,11 +315,21 @@ const SCENES = {
   s1: [['mayor', 'Everybuddy hug! Then build the Hug Cannons!'], ['fleet', 'Keep the soup level, team.']],
   s2: [['fleet', 'Bubblegum Nebula. Stay close, everyone.'], ['mayor', 'Why won\'t it leave us alone?']],
   wingeye: [['mayor', 'Wake up, GRAN-GRAN!']],
-  s3: [['mayor', 'Lights out, everybuddy. Maybe it can\'t see us.'], ['fleet', 'We glow. Sorry.']],
-  s4: [['fleet', 'Blankets on board! Mittens too!'], ['mayor', 'Bundle up! Rainbow towers, go go go!']],
+  bigBetty: [['fleet', 'Betty! Big wings, bigger heart!']],
+  s3: [['fleet', 'Blankets on board! Mittens too!'], ['mayor', 'Bundle up! Rainbow towers, go go go!']],
+  flakeDuchess: [['mayor', 'Your Snowness! Please, help us!']],
+  s4: [['mayor', 'Up the mountain, everybuddy. Higher is safer.'], ['fleet', 'Cocoa drop on the peak. Hold on!']],
   klawz: [['mayor', 'Jangles! Pop up and say hi!']],
-  s5: [['fleet', 'Last run. Make it count.'], ['mayor', 'Granny is knitting us a scarf around the moon.']],
+  s5: [['mayor', 'Lights out, everybuddy. Maybe it can\'t see us.'], ['fleet', 'We glow. Sorry.']],
+  s6: [['fleet', 'Shh. The reef is sleeping.'], ['mayor', 'Pajamas on. Nobody panic... quietly.']],
+  motherMoth: [['fleet', 'Mother Moth is here. Lights on, babies!']],
+  s7: [['fleet', 'Hold on. Granny is close.'], ['mayor', 'Granny is knitting us a scarf around the moon.']],
   leviathan: [['mayor', 'The Forever Scarf will keep us warm!']],
+  s8: [['mayor', 'It is so hot. Why is the sky so angry?'], ['fleet', 'Ice pops incoming! Stay hydrated!']],
+  kingGumdrop: [['mayor', 'All hail King Gumdrop!']],
+  s9: [['fleet', 'Last stretch. Everyone, together.'], ['mayor', 'The mountain is waking up. Mama will save us.']],
+  mallow: [['mayor', 'MAMA MALLOW! Give it a big squishy hug!']],
+  lap: [['mayor', 'We rebuilt. We always rebuild.'], ['fleet', 'More of us are coming. Lots more.']],
   win: [['mayor', '...Is anybuddy still giggling?']],
   ark: [['mayor', 'Send everyone. Hug it out of the sky!']],
 };
@@ -607,6 +636,7 @@ const Planet = {
       cloud: hex('#ffffff'), smog: hex('#5a3a4a'), rim: hex('#ff9ad5'),
     };
   },
+  setRegion(id) { const R = REGIONS[id] || REGIONS.cosmos; if (this.regionNow === id) return; this.regionNow = id; this.cols.land = R.land.map(hex); this.cols.sea = R.sea.map(hex); this.cols.rim = hex(R.rim); },
   // geometry for a view of width W, height H
   geo(W, H) { const R = Math.max(W * 0.95, 260); return { R, cx: W / 2, cy: H - surfH() + R }; },
   // screen point on the planet -> texture cell (moves with the planet as it turns)
@@ -684,8 +714,13 @@ const Sky = {
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     if (this.nebFor !== sec.neb + W + 'x' + H) this.buildNeb(W, H, sec.neb);
     const off = (t * 6) % (H * 2); ctx.drawImage(this.neb, 0, off - H * 2); ctx.drawImage(this.neb, 0, off);
+    const bg = (REGIONS[sec.region] || REGIONS.cosmos).bg;
+    if (bg === 'snow') this.aurora(ctx, W, H, t);
+    if (bg === 'dream') this.dream(ctx, W, H, t);
+    if (bg === 'sugar') this.sugar(ctx, W, H, t);
     if (sec.snow) for (let i = 0; i < 90; i++) { const sp = 12 + (i % 4) * 7, x = ((i * 97.3) % W + Math.sin(t * 0.9 + i) * 5 + W) % W, y = (i * 53.7 + t * sp) % H; ctx.fillStyle = i % 5 ? '#ffffff' : '#c8d6ff'; ctx.fillRect(Math.floor(x), Math.floor(y), i % 3 ? 1 : 2, i % 3 ? 1 : 2); }
-    for (const s of this.stars) {
+    const starN = bg === 'sugar' ? 30 : bg === 'snow' ? 80 : this.stars.length;
+    for (let k = 0; k < starN; k++) { const s = this.stars[k];
       const y = (s.y * H + t * s.z * 14) % H; ctx.fillStyle = s.c;
       ctx.fillRect(Math.floor(s.x * W), Math.floor(y), 1, s.z === 3 ? 2 : 1);
     }
@@ -699,6 +734,36 @@ const Sky = {
       ctx.fillStyle = '#3e3a57'; ctx.fillRect(m - 1, 0, 1, H); ctx.fillRect(W - m, 0, 1, H);
     }
   },
+  // Snowglobe Hollow: two wavy aurora ribbons
+  aurora(ctx, W, H, t) {
+    for (const [base, col, sp] of [[0.16, '77,255,190', 0.35], [0.27, '255,140,220', 0.22]]) for (let x = 0; x < W; x += 2) {
+      const y = H * base + Math.sin(x * 0.028 + t * sp) * 10 + Math.sin(x * 0.011 - t * sp * 0.6) * 7, a = 0.1 + 0.07 * Math.sin(x * 0.05 + t);
+      for (let k = 0; k < 4; k++) { ctx.fillStyle = `rgba(${col},${(a * (1 - k / 4)).toFixed(3)})`; ctx.fillRect(x, Math.round(y + k * 4), 2, 4); }
+    }
+  },
+  // Dreamdeep: big soft clouds drifting by, and sleepy Zzz floating up
+  dream(ctx, W, H, t) {
+    if (!this.clouds || this.cloudsFor !== W + 'x' + H) {
+      const c = document.createElement('canvas'); c.width = W; c.height = H * 2; const x = c.getContext('2d'); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 9; i++) { const cx = R() * W, cy = R() * H * 2, n = 4 + (R() * 4 | 0), col = ['255,200,240', '200,190,255', '180,230,255'][i % 3];
+        for (let k = 0; k < n; k++) { const r = 8 + R() * 14, px = cx + (k - n / 2) * 11, py = cy + Math.sin(k) * 4; for (let yy = -r; yy <= r; yy += 2) for (let xx = -r; xx <= r; xx += 2) { if (xx * xx + yy * yy > r * r) continue; x.fillStyle = `rgba(${col},0.07)`; x.fillRect(Math.round(px + xx), Math.round((py + yy + H * 2) % (H * 2)), 2, 2); } } }
+      this.clouds = c; this.cloudsFor = W + 'x' + H;
+    }
+    const off = (t * 3) % (H * 2), dx = Math.round(Math.sin(t * 0.1) * 6); ctx.drawImage(this.clouds, dx, off - H * 2); ctx.drawImage(this.clouds, dx, off);
+    for (let i = 0; i < 6; i++) { const k = ((t * 0.08 + i / 6) % 1), x = ((i * 71.3) % W) + Math.sin(t + i) * 6, y = H * 0.75 - k * H * 0.7; ctx.globalAlpha = Math.sin(k * Math.PI) * 0.45; this.zee(ctx, Math.round(x), Math.round(y), i % 2 ? 3 : 2); }
+    ctx.globalAlpha = 1;
+  },
+  zee(ctx, x, y, s) { ctx.fillStyle = '#e8d8ff'; ctx.fillRect(x, y, s * 2, 1); ctx.fillRect(x, y + s * 2 - 1, s * 2, 1); for (let i = 0; i < s * 2; i++) ctx.fillRect(x + s * 2 - 1 - i, y + i, 1, 1); },
+  // Sugarburn Wastes: heat shimmer bands, falling sprinkles, drifting candies, rising embers
+  sugar(ctx, W, H, t) {
+    for (let i = 0; i < 7; i++) { const y = Math.round((i * H / 7 + t * 4) % H); ctx.fillStyle = `rgba(255,200,120,${0.04 + 0.03 * Math.sin(t * 2 + i)})`; ctx.fillRect(0, y, W, 6); }
+    const cols = ['#ff5ca8', '#4de8ff', '#ffe14d', '#8ff0c0', '#ffffff'];
+    for (let i = 0; i < 40; i++) { const sp = 10 + (i % 5) * 5, x = Math.floor(((i * 89.1) % W + Math.sin(t * 0.7 + i) * 4 + W) % W), y = Math.floor((i * 41.3 + t * sp) % H); ctx.fillStyle = cols[i % 5]; if (i % 2) ctx.fillRect(x, y, 2, 1); else ctx.fillRect(x, y, 1, 2); }
+    for (let i = 0; i < 5; i++) { const x = Math.round(((i * 131.7) % W) + Math.sin(t * 0.3 + i * 2) * 10), y = Math.round((i * 97 + t * (5 + i)) % (H + 20)) - 10; this.candy(ctx, x, y, cols[i % 4], Math.sin(t * 2 + i) > 0); }
+    for (let i = 0; i < 14; i++) { const k = ((t * 0.12 + i / 14) % 1), x = Math.round(((i * 53.9) % W) + Math.sin(t * 1.5 + i) * 3), y = Math.round(H * (1 - k)); ctx.fillStyle = i % 3 ? '#ff9a2e' : '#ffe14d'; ctx.globalAlpha = 1 - k; ctx.fillRect(x, y, 1, 1); }
+    ctx.globalAlpha = 1;
+  },
+  candy(ctx, x, y, col, tw) { ctx.fillStyle = OUTLINE; ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillRect(x - 6, y - (tw ? 2 : 1), 3, tw ? 5 : 3); ctx.fillRect(x + 4, y - (tw ? 1 : 2), 3, tw ? 3 : 5); ctx.fillStyle = col; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 5, y - (tw ? 1 : 0), 2, tw ? 3 : 1); ctx.fillRect(x + 4, y - (tw ? 0 : 1), 2, tw ? 1 : 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y - 1, 1, 1); },
   pillar(ctx, x, w, H, c1, c2, glow, t) {
     ctx.fillStyle = c2; ctx.fillRect(x, 0, w, H);
     ctx.fillStyle = c1; ctx.fillRect(x + 1, 0, Math.max(1, w - 3), H);
@@ -717,9 +782,11 @@ let G = null;  // run (persists across sectors)
 let W = null;  // sector world
 
 const lvl = id => (G && G.tree[id]) || 0;
+const lv = () => G ? G.sector + G.lap * SECTORS.length : 0; // difficulty level: keeps climbing through every lap
+const region = () => REGIONS[SECTORS[G ? G.sector : 0].region];
 
 function newRun(two = false) {
-  G = { heal: new Float32Array(Planet.NW * Planet.NH), blooms: [], sector: 0, doom: 0, body: 0, wrecked: 0, sparks: 0, freed: 0, killsTotal: 0, tree: {}, two, players: [] };
+  G = { heal: new Float32Array(Planet.NW * Planet.NH), blooms: [], sector: 0, lap: 0, doom: 0, body: 0, wrecked: 0, sparks: 0, freed: 0, killsTotal: 0, tree: {}, two, players: [] };
   G.players.push(makePlayer(0));
   if (two) G.players.push(makePlayer(1));
 }
@@ -729,7 +796,8 @@ const maxHp = () => T.player.hp + lvl('t_beauty');
 function startSector(i) {
   G.sector = i;
   const S = SECTORS[i];
-  W = { t: 0, foes: [], pb: [], eb: [], sparks: [], parts: [], fx: [], beams: [], kills: 0, quota: S.quota, spawnT: T.director.firstGroup, state: 'play', boss: null, bossDone: false, shake: 0, flash: 0, clearT: 0, overT: 0, noSpawn: false, noBuild: false, bears: [], builds: [], rollers: [], helpers: [], drops: [], ark: null, arks: 0, arkLast: -99, shipSayT: rnd(1.5, 3), orderT: T.builds.first, homeT: T.homes.first, sayT: 1.5, idleSayT: rnd(...SAY.idleEvery) };
+  Planet.setRegion(S.region);
+  W = { t: 0, foes: [], pb: [], eb: [], sparks: [], parts: [], fx: [], beams: [], kills: 0, quota: S.quota + G.lap * T.endless.quota, spawnT: T.director.firstGroup, state: 'play', boss: null, bossDone: false, shake: 0, flash: 0, clearT: 0, overT: 0, noSpawn: false, noBuild: false, bears: [], builds: [], rollers: [], helpers: [], drops: [], ark: null, arks: 0, arkLast: -99, shipSayT: rnd(1.5, 3), orderT: T.builds.first, homeT: T.homes.first, sayT: 1.5, idleSayT: rnd(...SAY.idleEvery) };
   initFolk();
   G.players.forEach((p, k) => { p.x = F.x0 + F.w * (G.two ? (k ? 0.65 : 0.35) : 0.5); p.y = VH - surfH() - 70; p.iT = 1; p.down = p.hp <= 0 ? true : false; p.orb = { gev: 0, che: 0 }; });
   G.players.forEach(p => { if (p.down && !Game.hs) { p.down = false; p.hp = 1; } }); // a fallen partner comes back for the next sector
@@ -813,7 +881,7 @@ function hurtPlayer(p) {
 // ---------------- enemies ----------------
 function spawnFoe(type, x, y, extra = {}) {
   const D = FOES[type];
-  const f = Object.assign({ type, x, y, vx: 0, vy: 0, hp: D.hp * (1 + G.sector * 0.12), max: 0, r: D.r, t: 0, ph: Math.random() * 6.28, flash: 0, warn: 0, dead: false, state: 'enter', anim: Math.random() }, extra);
+  const f = Object.assign({ type, x, y, vx: 0, vy: 0, hp: D.hp * (1 + lv() * 0.12), max: 0, r: D.r, t: 0, ph: Math.random() * 6.28, flash: 0, warn: 0, dead: false, state: 'enter', anim: Math.random() }, extra);
   if (!D.boss && !f.cargo && Math.random() < (SUPPLIES.chance[type] || 0)) f.cargo = pick(SUPPLIES.items);
   f.max = f.hp; W.foes.push(f); return f;
 }
@@ -825,13 +893,13 @@ function spawnGroup(type) {
   } else if (type === 'jelly') {
     spawnFoe('jelly', rnd(x0 + 24, x0 + w - 24), -12, { ty: rnd(0.12, 0.34) * VH, shotT: rnd(1.5, 2.5), life: FOES.jelly.life });
   } else if (type === 'husk') {
-    const n = rint(1, G.sector >= 2 ? 3 : 2);
+    const n = rint(1, lv() >= 2 ? 3 : 2);
     for (let i = 0; i < n; i++) spawnFoe('husk', rnd(x0 + 14, x0 + w - 14), -12 - i * 20, {});
   } else if (type === 'splitter') {
     const n = rint(1, 2); for (let i = 0; i < n; i++) spawnFoe('splitter', rnd(x0 + 20, x0 + w - 20), -10 - i * 24, {});
   } else if (type === 'column') { // husks marching in single file: one piercing Grumble shot goes through the line
-    const n = rint(3, G.sector >= 2 ? 5 : 4), x = rnd(x0 + 16, x0 + w - 16), ph = Math.random() * 6;
-    for (let i = 0; i < n; i++) spawnFoe('husk', x, -12 - i * 15, { ph, col: true, hp: FOES.husk.hp * 0.7 * (1 + G.sector * 0.12) });
+    const n = rint(3, lv() >= 2 ? 5 : 4), x = rnd(x0 + 16, x0 + w - 16), ph = Math.random() * 6;
+    for (let i = 0; i < n; i++) spawnFoe('husk', x, -12 - i * 15, { ph, col: true, hp: FOES.husk.hp * 0.7 * (1 + lv() * 0.12) });
   } else if (type === 'swarm') { // a tight knot of 2-4 eyelets that move as one: a Giggle spread hits them all
     const n = rint(2, 4), cx = rnd(x0 + 30, x0 + w - 30);
     const grp = { x: cx, y: -14, ty: rnd(0.12, 0.36) * VH, t: 0, state: 'enter', shotT: rnd(1.8, 3), stay: rnd(5, 7), vx: 0, vy: 0, last: -1, n };
@@ -888,7 +956,7 @@ function updateFoe(f, dt) {
       break;
     }
     case 'husk': {
-      f.y += D.speed * (1 + G.sector * 0.08) * dt; f.x += Math.sin(f.t * 0.8 + f.ph) * 3 * dt;
+      f.y += D.speed * (1 + lv() * 0.08) * dt; f.x += Math.sin(f.t * 0.8 + f.ph) * 3 * dt;
       f.spitT = Math.max(0, (f.spitT || 0) - dt);
       if (f.y + 4 >= planetTop(f.x)) huskLands(f);
       break;
@@ -926,12 +994,14 @@ function updateFoe(f, dt) {
     case 'klawz': Boss.klawz(f, dt, P); break;
     case 'wingeye': Boss.wingeye(f, dt, P); break;
     case 'leviathan': Boss.leviathan(f, dt, P); break;
+    case 'mallow': Boss.mallow(f, dt, P); break;
+    case 'bigBetty': case 'flakeDuchess': case 'motherMoth': case 'kingGumdrop': Boss.mini(f, dt, P); break;
     case 'teddyRocket': { // climbs, steers at you, pops into hearts at your height
       const spd = f.spd || D.speed; f.vy = Math.max(-spd, f.vy - 60 * dt);
       if (f.mega && P) { f.volleyT -= dt; if (f.volleyT <= 0) { f.volleyT = D.megaVolley; for (const d of [-0.3, 0, 0.3]) enemyShot(f.x, f.y - 6, aimAt(f.x, f.y, P) + d, T.ebullet.speed, { heart: true, col: '#ff5ca8' }); Snd.play('blip'); } } if (P) f.vx = lerp(f.vx, clamp((P.x - f.x) * 1.2, -40, 40), 1 - Math.pow(0.2, dt));
       f.x += f.vx * dt; f.y += f.vy * dt; if (Math.random() < dt * 30) burst(f.x, f.y + 6, 1, ['#ffe14d', '#ff9a2e'], 15, 0.3);
       f.warn = P && f.y - P.y < 30 ? 1 : 0;
-      if ((P && f.y < P.y - 2 && f.t > 0.7) || f.t > D.fuse || f.y < 10) { f.gone = true; const nh = f.hearts || D.hearts; for (let i = 0; i < nh; i++) enemyShot(f.x, f.y, i / nh * 6.283, 58 + G.sector * 3, { heart: true, col: '#ff5ca8' }); burst(f.x, f.y, 16, ['#ffe14d', '#ff5ca8', '#ffffff'], 60, 0.5, 2); Snd.play('pop'); addShake(2); }
+      if ((P && f.y < P.y - 2 && f.t > 0.7) || f.t > D.fuse || f.y < 10) { f.gone = true; const nh = f.hearts || D.hearts; for (let i = 0; i < nh; i++) enemyShot(f.x, f.y, i / nh * 6.283, 58 + lv() * 3, { heart: true, col: '#ff5ca8' }); burst(f.x, f.y, 16, ['#ffe14d', '#ff5ca8', '#ffffff'], 60, 0.5, 2); Snd.play('pop'); addShake(2); }
       break;
     }
   }
@@ -985,7 +1055,7 @@ function updateDrops(dt) { // food released by a ship floats down by parachute t
     d.t += dt; d.vy = Math.min(d.bear ? T.ark.chuteFall : SUPPLIES.fall, d.vy + 60 * dt); d.y += d.vy * dt; d.x += Math.sin(d.t * 2) * 4 * dt;
     if (d.bear) { // a parachuting bear: blows hearts at you on the way down, and you can shoot it
       d.fireT -= dt; d.warn = d.fireT < T.windup ? 1 : 0;
-      if (d.fireT <= 0 && (W.state === 'play' || W.state === 'boss')) { d.fireT = rnd(...T.ark.chuteFire); const P = nearestP(d.x, d.y); if (P) { enemyShot(d.x, d.y, aimAt(d.x, d.y, P), T.ark.chuteShot + G.sector * 3, { heart: true, col: '#ff5ca8' }); Snd.play('blip'); } }
+      if (d.fireT <= 0 && (W.state === 'play' || W.state === 'boss')) { d.fireT = rnd(...T.ark.chuteFire); const P = nearestP(d.x, d.y); if (P) { enemyShot(d.x, d.y, aimAt(d.x, d.y, P), T.ark.chuteShot + lv() * 3, { heart: true, col: '#ff5ca8' }); Snd.play('blip'); } }
       for (const b of W.pb) if (!b.dead && (b.x - d.x) ** 2 + (b.y - (d.y - 4)) ** 2 < 49) { b.dead = true; d.dead = true; { const pc = CREDIT; CREDIT = b.owner; airKill({ x: d.x, y: d.y }); CREDIT = pc; } popText(d.x, d.y - 12, 'POP', '#ffe14d'); break; }
       if (d.dead) continue;
     }
@@ -995,7 +1065,7 @@ function updateDrops(dt) { // food released by a ship floats down by parachute t
 }
 function startArk() { // the planet is empty: wipeout bonus, then the Cuddle Ark brings a fresh, angrier batch
   const A = T.ark; W.arks++; W.arkLast = W.t;
-  W.ark = { x: F.x0 + F.w / 2, y: -30, t: 0, phase: 'down', dropT: 0, sayT: 0.8, left: T.bears.start + G.sector * T.bears.perSector + A.extra + (W.arks - 1) * A.perArk };
+  W.ark = { x: F.x0 + F.w / 2, y: -30, t: 0, phase: 'down', dropT: 0, sayT: 0.8, left: T.bears.start + lv() * T.bears.perSector + A.extra + (W.arks - 1) * A.perArk };
   W.flash = 0.35; addShake(3); Snd.play('roar');
   addBody(A.wipeBodies); G.sparks += A.wipeSparks; popText(F.x0 + F.w / 2, VH * 0.45, 'WIPEOUT! +' + A.wipeBodies, '#ff5ca8');
   Hud.hint('SNUGGLEBURY IS EMPTY...<br>THE CUDDLE ARK IS COMING', 3); Dlg.start('ark'); Hud.dirty = true;
@@ -1024,8 +1094,8 @@ function landFoe(type, x, y) {
 }
 function helperShoot(h) {
   const K = HELPER_SHOTS[h.type], P = nearestP(h.x, planetTop(h.x)); if (!P) return;
-  const y = planetTop(h.x) - 9, n = K.n + Math.floor(G.sector / T.helpers.extraEvery), base = aimAt(h.x, y, P), arc = K.arc || (n > 1 ? 0.3 : 0);
-  for (let i = 0; i < n; i++) enemyShot(h.x, y, base + (n > 1 ? (i / (n - 1) - 0.5) * arc : 0), T.helpers.shotSpeed * (K.spd || 1) * (1 + G.sector * 0.05), { col: K.col, heart: K.heart, soft: K.soft, ice: K.ice, hp: 1 });
+  const y = planetTop(h.x) - 9, n = K.n + Math.floor(lv() / T.helpers.extraEvery), base = aimAt(h.x, y, P), arc = K.arc || (n > 1 ? 0.3 : 0);
+  for (let i = 0; i < n; i++) enemyShot(h.x, y, base + (n > 1 ? (i / (n - 1) - 0.5) * arc : 0), T.helpers.shotSpeed * (K.spd || 1) * (1 + lv() * 0.05), { col: K.col, heart: K.heart, soft: K.soft, ice: K.ice, hp: 1 });
   Snd.play('blip');
 }
 function updateHelpers(dt) {
@@ -1045,7 +1115,7 @@ function updateHelpers(dt) {
     if (h.x < F.x0 + 5) { h.x = F.x0 + 5; h.dir = 1; } if (h.x > F.x0 + F.w - 5) { h.x = F.x0 + F.w - 5; h.dir = -1; }
     if (fighting && alive().length) {
       h.fireT -= dt; h.warn = h.fireT < H.windup ? 1 : 0;
-      if (h.fireT <= 0) { helperShoot(h); h.fireT = rnd(...H.fireEvery) * Math.max(0.4, 1 - G.sector * H.fireCut); h.warn = 0; }
+      if (h.fireT <= 0) { helperShoot(h); h.fireT = rnd(...H.fireEvery) * Math.max(0.4, 1 - lv() * H.fireCut); h.warn = 0; }
     } else h.warn = 0;
   }
   W.helpers = W.helpers.filter(h => !h.dead);
@@ -1132,7 +1202,7 @@ const fieldX = () => rnd(F.x0 + 8, F.x0 + F.w - 8);
 function initFolk() {
   const S = sec(), n = S.huts || 0;
   for (let i = 0; i < n; i++) placeBuild('hut', F.x0 + F.w * (i + 0.5) / n + rnd(-8, 8), true);
-  for (let i = 0; i < T.bears.start + G.sector * T.bears.perSector; i++) spawnBear(fieldX());
+  for (let i = 0; i < T.bears.start + lv() * T.bears.perSector; i++) spawnBear(fieldX());
 }
 function spawnBear(x, tribe) {
   if (W.bears.length >= T.bears.cap) return null;
@@ -1146,10 +1216,10 @@ function placeBuild(type, x, done) {
   W.builds.push(b); return b;
 }
 const sprOf = b => SPR[b.style || b.type];
-const rocketCountdown = () => { const D = BUILDS.rocket; return Math.max(D.minCountdown, D.countdown - G.sector * D.perSector.countdown); };
+const rocketCountdown = () => { const D = BUILDS.rocket; return Math.max(D.minCountdown, D.countdown - lv() * D.perSector.countdown); };
 function orderBuild(type) {
   const S = sec(), towers = W.builds.filter(b => b.type !== 'hut').length;
-  if (!type) { if (towers >= T.builds.maxBase + G.sector || !S.builds) return null; type = pickW(S.builds); }
+  if (!type) { if (towers >= T.builds.maxBase + lv() || !S.builds) return null; type = pickW(S.builds); }
   let x = fieldX();
   for (let i = 0; i < 10; i++) { x = fieldX(); if (!W.builds.some(b => Math.abs(b.x - x) < T.builds.minGap)) break; }
   const b = placeBuild(type, x, false);
@@ -1159,8 +1229,8 @@ function orderBuild(type) {
 }
 function updateFolk(dt) {
   const B = T.bears;
-  if (!W.noBuild && (W.state === 'play' || W.state === 'boss')) { W.homeT -= dt; if (W.homeT <= 0) { W.homeT = rnd(...T.homes.every); if (W.builds.filter(b => b.type === 'hut').length < T.homes.maxBase + G.sector * T.homes.perSector + (sec().huts || 0)) { const h = orderBuild('hut'); if (h) popText(h.x, planetTop(h.x) - 16, 'NEW HOME!', '#ffa3d1'); } } }
-  if (!W.noBuild && (W.state === 'play' || W.state === 'boss')) { W.orderT -= dt; if (W.orderT <= 0) { orderBuild(); W.orderT = rnd(...T.builds.every) * Math.max(0.4, 1 - G.sector * T.builds.everyCut); } }
+  if (!W.noBuild && (W.state === 'play' || W.state === 'boss')) { W.homeT -= dt; if (W.homeT <= 0) { W.homeT = rnd(...T.homes.every); if (W.builds.filter(b => b.type === 'hut').length < T.homes.maxBase + lv() * T.homes.perSector + (sec().huts || 0)) { const h = orderBuild('hut'); if (h) popText(h.x, planetTop(h.x) - 16, 'NEW HOME!', '#ffa3d1'); } } }
+  if (!W.noBuild && (W.state === 'play' || W.state === 'boss')) { W.orderT -= dt; if (W.orderT <= 0) { orderBuild(); W.orderT = rnd(...T.builds.every) * Math.max(0.4, 1 - lv() * T.builds.everyCut); } }
   for (const br of W.bears) {
     br.t += dt;
     if (br.emerge > 0) { br.emerge -= dt; if (Math.random() < dt * 12) burst(br.x + rnd(-3, 3), planetTop(br.x), 1, ['#b07a4a', '#6b3b22'], 25, 0.3); continue; } // digging up out of the ground
@@ -1206,11 +1276,11 @@ function updateBuild(b, dt) {
     b.warn = 1; if (((b.fireT * 2) | 0) !== ((b.fireT + dt) * 2 | 0)) Snd.play('warn');
     if (b.fireT <= 0) { // all aboard!
       const crew = W.bears.filter(br => !br.dead && Math.abs(br.x - b.x) < 16).slice(0, D.crew); crew.forEach(br => br.dead = true);
-      const R = BUILDS.rocket, mega = G.sector >= R.megaFrom, n = G.sector >= R.twinFrom ? 2 : 1;
+      const R = BUILDS.rocket, mega = lv() >= R.megaFrom, n = lv() >= R.twinFrom ? 2 : 1;
       for (let i = 0; i < n; i++) launchRocket(b.x + (n > 1 ? (i ? 5 : -5) : 0), top, i ? 0 : crew.length, mega);
       b.dead = true;
       burst(b.x, planetTop(b.x) - 2, 18, ['#ffe14d', '#ff9a2e', '#ffffff'], 60, 0.6, 2); addShake(3); Snd.play('roar');
-      popText(b.x, top - 6, G.sector >= BUILDS.rocket.megaFrom ? 'MEGA BLAST OFF!' : 'BLAST OFF!', '#ff9a2e');
+      popText(b.x, top - 6, lv() >= BUILDS.rocket.megaFrom ? 'MEGA BLAST OFF!' : 'BLAST OFF!', '#ff9a2e');
     }
     return;
   }
@@ -1275,8 +1345,8 @@ function hurtBuild(b, dmg) {
 let CREDIT = null; // which player (0/1) the current kill belongs to, for VS
 function addBody(n = 1) { G.body += n; const H = Game.hs; if (H) H.body[H.turn - 1] += n; if (G.vs) { const who = CREDIT != null ? CREDIT : W && W.lastCredit; if (who != null) { G.vs[who] += n; if (W) W.lastCredit = who; } Hud.dirty = true; } } // in 2 Player each kill goes to whoever is flying
 function launchRocket(x, y, crew, mega) {
-  const D = FOES.teddyRocket, R = BUILDS.rocket, k = 1 + G.sector * R.perSector.speed;
-  const f = spawnFoe('teddyRocket', x, y, { crew: mega && crew ? Math.max(crew, D.megaCrew) : crew, vy: -20, vx: 0, spd: D.speed * k, hearts: D.hearts + G.sector * R.perSector.hearts, mega, volleyT: D.megaVolley });
+  const D = FOES.teddyRocket, R = BUILDS.rocket, k = 1 + lv() * R.perSector.speed;
+  const f = spawnFoe('teddyRocket', x, y, { crew: mega && crew ? Math.max(crew, D.megaCrew) : crew, vy: -20, vx: 0, spd: D.speed * k, hearts: D.hearts + lv() * R.perSector.hearts, mega, volleyT: D.megaVolley });
   if (mega) { f.hp = f.max = f.hp * D.megaHp; f.r = 7; }
   return f;
 }
@@ -1420,11 +1490,11 @@ function updateDirector(dt) {
   const S = sec();
   if (W.state === 'play' && !W.noSpawn && W.kills < W.quota) {
     W.spawnT -= dt;
-    if (W.spawnT <= 0 && W.foes.length < T.director.cap) { spawnGroup(pickW(S.mix)); W.spawnT = S.every * rnd(0.7, 1.3); }
+    if (W.spawnT <= 0 && W.foes.length < T.director.cap + G.lap * T.endless.cap) { spawnGroup(pickW(S.mix)); W.spawnT = Math.max(T.endless.minEvery, S.every * Math.pow(T.endless.every, G.lap)) * rnd(0.7, 1.3); }
   }
   if (W.state === 'play' && W.kills >= W.quota && !W.foes.some(f => !f.dead && !f.gone)) {
     if (S.boss && !W.bossDone) { W.state = 'bossIntro'; Game.bossIntro(S.boss); }
-    else { W.state = 'clear'; W.clearT = 2.2; Snd.play('win'); Hud.hint('SECTOR CLEAR', 2); }
+    else { W.state = 'clear'; W.clearT = 2.2; Snd.play('win'); const last = G.sector >= SECTORS.length - 1, endR = last || SECTORS[G.sector + 1].region !== S.region; Hud.hint(last ? 'ALL REGIONS CLEAR!<br>LAP ' + (G.lap + 2) + ' NEXT' : endR ? 'REGION CLEAR!' : 'SECTOR CLEAR', 2.4); }
   }
   if (W.state === 'clear') { W.clearT -= dt; if (W.clearT <= 0 && !W.sparks.some(s => s.state === 'fly')) { W.state = 'done'; Game.sectorDone(); } }
   if (W.state === 'over') { W.overT -= dt; if (W.overT <= 0) { W.state = 'done'; Game.gameOver(); } }
@@ -1459,11 +1529,13 @@ const Boss = {
     let f;
     if (type === 'wingeye') f = spawnFoe('wingeye', cx, -40, { pat: 'rest', patT: 1.5, cyc: 0, spin: 0, fireT: 0, n: 0 });
     else if (type === 'klawz') f = spawnFoe('klawz', cx, -50, { pat: 'rest', patT: 1.8, cyc: 0, spin: 0, fireT: 0, n: 0 });
+    else if (type === 'mallow') f = spawnFoe('mallow', cx, -50, { pat: 'rest', patT: 1.6, cyc: 0, spin: 0, fireT: 0, n: 0 });
+    else if (FOES[type].mini) { f = spawnFoe(type, cx, -30, { pat: 'rest', patT: 1.4, cyc: 0, spin: 0, fireT: 0, n: 0 }); f.r = FOES[type].r; }
     else {
       f = spawnFoe('leviathan', cx, -60, { s: 0, pat: 'rest', patT: 2, cyc: 0, fireT: 0, n: 0, enterT: 2.4, trail: [], segs: [], lunge: 0 });
       for (let i = 0; i < FOES.leviathan.segs; i++) f.segs.push({ x: cx, y: -60, r: Math.max(3, Math.round(9 - i * 0.15)) });
     }
-    f.hp = f.max = FOES[type].hp * (1 + G.sector * 0.05);
+    f.hp = f.max = FOES[type].hp * (1 + lv() * 0.05);
     W.boss = f; W.state = 'boss'; W.kills = Math.max(W.kills, W.quota); Snd.play('roar'); addShake(6);
     Hud.boss(FOES[type].name);
     return f;
@@ -1486,6 +1558,44 @@ const Boss = {
       case 'fans': { const a = aimAt(f.x, f.y, P), n = p2 ? 7 : 5; for (let i = 0; i < n; i++) enemyShot(f.x, f.y + 6, a + (i - (n - 1) / 2) * 0.16, 85, { col: '#ffe14d' }); f.n++; f.fireT = 0.9; if (f.n % 1 === 0) { f.warn = 0; } Snd.play('blip'); break; }
       case 'ring': { const n = 18, off = Math.random(); for (let i = 0; i < n; i++) enemyShot(f.x, f.y, off + i / n * 6.283, 50, { r: 3, col: '#ff9a2e', soft: true }); f.fireT = 0.8; break; }
       case 'summon': { if (f.n++ < 1) for (const s of [-1, 1]) spawnFoe('eyebat', f.x + s * 22, f.y, { tx: clamp(f.x + s * 50, F.x0 + 12, F.x0 + F.w - 12), ty: f.y + 30, shotT: 1.6, stay: 4 }); f.fireT = 9; break; }
+    }
+  },
+  // ---------- mini bosses (one brain for all, driven by their FOES entry) ----------
+  mini(f, dt, P) {
+    const D = FOES[f.type], cx = F.x0 + F.w / 2, p2 = this.phase2(f), M = MINI_T;
+    f.x = lerp(f.x, cx + Math.sin(f.t * D.sway) * F.w * 0.3, 1 - Math.pow(0.2, dt)); f.y = lerp(f.y, VH * 0.2 + Math.sin(f.t * 1.2) * 10, 1 - Math.pow(0.3, dt));
+    f.patT -= dt; f.fireT -= dt;
+    if (f.patT <= 0) {
+      const cyc = p2 ? D.moves2 : D.moves;
+      f.pat = cyc[f.cyc++ % cyc.length]; f.n = 0; f.fireT = T.windup; f.warn = 1; Snd.play('warn');
+      f.patT = M[f.pat] + (p2 ? 0 : M.calm);
+    }
+    if (f.fireT > 0) return; f.warn = 0;
+    const o = () => Object.assign({ col: D.col }, D.shot);
+    switch (f.pat) {
+      case 'fan': { const a = aimAt(f.x, f.y, P), n = D.fan + (p2 ? 2 : 0); for (let i = 0; i < n; i++) enemyShot(f.x, f.y + 6, a + (i - (n - 1) / 2) * 0.18, D.speed, o()); Snd.play('blip'); f.fireT = M.fanEvery; break; }
+      case 'ring': { const n = D.ring + (p2 ? 4 : 0), off = Math.random(); for (let i = 0; i < n; i++) enemyShot(f.x, f.y, off + i / n * 6.283, D.speed * 0.7, o()); Snd.play('ring'); f.fireT = M.ringEvery; break; }
+      case 'spiral': { f.spin += 0.33; for (let i = 0; i < 2; i++) enemyShot(f.x, f.y, f.spin + i * Math.PI, D.speed * 0.8, o()); f.fireT = M.spiralEvery; break; }
+      case 'summon': { spawnGroup(D.summon); f.fireT = 99; break; }
+    }
+  },
+  // ---------- Mama Mallow (Sugarburn boss) ----------
+  mallow(f, dt, P) {
+    const cx = F.x0 + F.w / 2, p2 = this.phase2(f);
+    f.x = lerp(f.x, cx + Math.sin(f.t * 0.45) * F.w * 0.25, 1 - Math.pow(0.2, dt)); f.y = lerp(f.y, VH * 0.21 + Math.sin(f.t * 1.4) * 6, 1 - Math.pow(0.3, dt));
+    f.patT -= dt; f.fireT -= dt;
+    if (f.patT <= 0) {
+      const cyc = p2 ? ['drip', 'sprinkles', 'flare', 'mallows', 'drip', 'fans', 'flare'] : ['drip', 'fans', 'sprinkles', 'mallows', 'fans'];
+      f.pat = cyc[f.cyc++ % cyc.length]; f.n = 0; f.fireT = T.windup; f.warn = 1; Snd.play('warn');
+      f.patT = { drip: 3.2, sprinkles: 3, fans: 3.2, flare: 2.4, mallows: 2 }[f.pat] + (p2 ? 0 : 0.6);
+    }
+    if (f.fireT > 0) return; f.warn = 0;
+    switch (f.pat) {
+      case 'drip': { enemyShot(rnd(F.x0 + 8, F.x0 + F.w - 8), -4, Math.PI / 2 + rnd(-0.08, 0.08), p2 ? 78 : 66, { r: 3, col: '#d49a66', soft: true }); f.fireT = p2 ? 0.09 : 0.13; break; }
+      case 'sprinkles': { f.spin += 0.29; const arms = p2 ? 4 : 3; for (let i = 0; i < arms; i++) enemyShot(f.x, f.y + 4, f.spin + i * Math.PI * 2 / arms, 58, { col: ['#ff5ca8', '#4de8ff', '#ffe14d', '#8ff0c0'][i % 4] }); f.fireT = p2 ? 0.08 : 0.1; break; }
+      case 'fans': { const a = aimAt(f.x, f.y, P), n = p2 ? 7 : 5; for (let i = 0; i < n; i++) enemyShot(f.x, f.y + 10, a + (i - (n - 1) / 2) * 0.15, 88, { heart: true, col: '#ff9a2e' }); Snd.play('blip'); f.fireT = 0.85; break; }
+      case 'flare': { const n = 20, off = f.n++ * 0.16; for (let i = 0; i < n; i++) enemyShot(f.x, f.y, off + i / n * 6.283, 52, { r: 3, col: '#ffbf6b', soft: true }); Snd.play('ring'); f.fireT = 0.7; break; }
+      case 'mallows': { for (const s of [-1, 1]) spawnFoe('jelly', f.x + s * 26, f.y, { ty: f.y + 26, shotT: 1.8, life: FOES.jelly.life }); f.fireT = 99; break; }
     }
   },
   // ---------- Jangles in the Box (winter boss) ----------
@@ -1737,6 +1847,8 @@ const Render = {
       case 'klawz': this.klawz(c, f, t); break;
       case 'wingeye': this.wingeye(c, f, t); break;
       case 'leviathan': this.levHead(c, f, t); break;
+      case 'mallow': this.mallow(c, f, t); break;
+      case 'bigBetty': case 'flakeDuchess': case 'motherMoth': case 'kingGumdrop': this.mini(c, f, t); break;
       case 'teddyRocket': drawSpr(c, f.mega ? 'rocketBig' : 'rocketF', f.x, f.y, fl); break;
     }
     if (f.cargo) { const cy = Math.round(f.y + f.r + 5), x = Math.round(f.x), sw = Math.round(Math.sin(t * 3 + f.ph)); c.fillStyle = '#ffffff'; c.fillRect(x - 2, Math.round(f.y + f.r - 1), 1, cy - Math.round(f.y + f.r) - 1); c.fillRect(x + 2, Math.round(f.y + f.r - 1), 1, cy - Math.round(f.y + f.r) - 1); drawSpr(c, 'cargo_' + f.cargo, x + sw, cy + 2); }
@@ -1790,6 +1902,31 @@ const Render = {
     this.eye(c, x, y - 9, 5, f, t, p2 ? '#ff3d5a' : '#4de8ff');
   },
   phaseFast: f => f.hp < f.max * 0.5,
+  // a mini boss: its wish sprite, blown up, with a crown
+  mini(c, f, t) {
+    const D = FOES[f.type], s = SPR[D.spr + (((f.anim * D.anim) | 0) % 2)]; if (!s) return;
+    const k = D.scale, w = s.w * k, h = s.h * k, x = Math.round(f.x - w / 2), y = Math.round(f.y - h / 2);
+    c.drawImage(f.flash > 0 ? s.f : s.c, x, y, w, h);
+    const cx = Math.round(f.x), cy = y - 3 + Math.round(Math.sin(t * 3) * 1);
+    c.fillStyle = OUTLINE; c.fillRect(cx - 7, cy - 6, 15, 8);
+    c.fillStyle = '#ffe14d'; c.fillRect(cx - 6, cy - 2, 13, 3); for (const dx of [-6, 0, 6]) c.fillRect(cx + dx - 1, cy - 5, 2, 3);
+    c.fillStyle = '#ff5ca8'; c.fillRect(cx, cy - 1, 1, 1); c.fillStyle = '#4de8ff'; c.fillRect(cx - 4, cy - 1, 1, 1); c.fillRect(cx + 4, cy - 1, 1, 1);
+  },
+  // Mama Mallow: a big toasted marshmallow with a sleepy-sweet face (angry flames on her head under half health)
+  mallow(c, f, t) {
+    const x = Math.round(f.x), y = Math.round(f.y), fl = f.flash > 0, p2 = f.hp < f.max * 0.5, col = k => fl ? '#ffffff' : k;
+    const sq = Math.round(Math.sin(t * 3) * 1.5), w = 19 + sq, h = 15 - sq;
+    const blob = (x0, y0, ww, hh, r, cc) => { c.fillStyle = cc; c.fillRect(x0 + r, y0, ww - r * 2, hh); c.fillRect(x0, y0 + r, ww, hh - r * 2); disc(c, x0 + r, y0 + r, r, cc); disc(c, x0 + ww - r - 1, y0 + r, r, cc); disc(c, x0 + r, y0 + hh - r - 1, r, cc); disc(c, x0 + ww - r - 1, y0 + hh - r - 1, r, cc); };
+    c.fillStyle = OUTLINE; c.fillRect(x - 2, y + h - 1, 5, 18); c.fillStyle = '#b07a4a'; c.fillRect(x - 1, y + h - 1, 3, 17); // the stick
+    if (p2) for (let i = -2; i <= 2; i++) { const fh = 5 + Math.round(Math.abs(Math.sin(t * 9 + i * 1.7)) * 5); c.fillStyle = OUTLINE; c.fillRect(x + i * 6 - 2, y - h - fh - 1, 5, fh + 2); c.fillStyle = '#ff9a2e'; c.fillRect(x + i * 6 - 1, y - h - fh, 3, fh); c.fillStyle = '#ffe14d'; c.fillRect(x + i * 6, y - h - fh + 2, 1, fh - 2); }
+    blob(x - w - 1, y - h - 1, w * 2 + 3, h * 2 + 3, 7, OUTLINE);
+    blob(x - w, y - h, w * 2 + 1, h * 2 + 1, 6, col('#fff4e8'));
+    blob(x - w, y - h, w * 2 + 1, 9, 5, col('#d49a66'));
+    c.fillStyle = col('#d49a66'); for (let i = 0; i < 6; i++) c.fillRect(x - w + 4 + i * 6, y - h + 8, 3, 2 + ((i + (t * 2 | 0)) % 3));
+    c.fillStyle = col('#b07a4a'); for (let i = 0; i < 5; i++) c.fillRect(x - w + 6 + i * 7, y - h + 2, 2, 1);
+    for (const s of [-1, 1]) { disc(c, x + s * 8, y + 1, 3, OUTLINE); c.fillStyle = '#ffffff'; c.fillRect(x + s * 8 - 1, y - 1, 2, 2); disc(c, x + s * 13, y + 6, 2, col('#ff9ad5')); if (p2) { c.fillStyle = OUTLINE; c.fillRect(x + s * 8 - 3, y - 5 - (s > 0 ? 0 : 0), 6, 1); } }
+    c.fillStyle = OUTLINE; c.fillRect(x - 3, y + 7, 7, 1); c.fillRect(x - 4, y + 6, 1, 1); c.fillRect(x + 4, y + 6, 1, 1); c.fillStyle = '#ff5ca8'; c.fillRect(x - 1, y + 8, 3, 1);
+  },
   moon(c, M) {
     disc(c, M.x, M.y, M.r + 1, OUTLINE); disc(c, M.x, M.y, M.r, '#5a5468'); disc(c, M.x - 3, M.y - 3, M.r - 3, '#7a7a96');
     for (const [dx, dy, rr] of [[-0.4, -0.3, 0.18], [0.25, 0.2, 0.25], [0.4, -0.4, 0.12], [-0.2, 0.45, 0.14]]) { disc(c, M.x + dx * M.r, M.y + dy * M.r, Math.max(1, rr * M.r), '#6a6278'); }
@@ -1843,7 +1980,7 @@ const Hud = {
     if (G.vs) $('bodyWrap').innerHTML = [1, 2].map(n => `<span style="color:${n === 1 ? '#4de8ff' : '#ffe14d'}">P${n} ${G.vs[n - 1]}</span>`).join(' · ');
     else if (H) $('bodyWrap').innerHTML = [1, 2].map(n => `<span style="color:${n === H.turn ? (n === 1 ? '#4de8ff' : '#ffe14d') : '#8a7a98'}">P${n} ${H.body[n - 1]}</span>`).join(' · ');
     else if (!$('bodyTxt')) $('bodyWrap').innerHTML = 'BODY COUNT <span id="bodyTxt"></span>';
-    $('secName').textContent = (G.sector + 1) + '. ' + sec().name.toUpperCase();
+    $('secName').textContent = (lv() + 1) + '. ' + sec().name.toUpperCase();
     $('quota').textContent = W && W.boss ? '' : 'POPPED ' + Math.min(W ? W.kills : 0, W ? W.quota : 0) + ' / ' + (W ? W.quota : 0);
     if ($('bodyTxt')) $('bodyTxt').textContent = G.body;
     $('sparkTxt').textContent = G.sparks + ' ✦';
@@ -1911,12 +2048,13 @@ const Game = {
       case 'title': this.toTitle(); break;
     }
   },
-  toTitle() { this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
+  toTitle() { Planet.setRegion('cosmos'); this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
   newGame(two) { newRun(two); G.mode = two ? this.mode2 || 'coop' : null; if (G.mode === 'vs') G.vs = [0, 0]; this.beginSector(0); },
   beginSector(i) {
     startSector(i); this.scene = 'play'; this.screen(null); Hud.show(true); Hud.boss(null); Hud.swap(); Hud.dirty = true;
-    W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint('SECTOR ' + (i + 1) + '<br>' + SECTORS[i].name.toUpperCase(), 2.4);
-    Dlg.start('s' + i);
+    const newR = i === 0 || SECTORS[i - 1].region !== SECTORS[i].region;
+    W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint((G.lap && i === 0 ? 'LAP ' + (G.lap + 1) + '<br>' : '') + (newR ? region().name.toUpperCase() + '<br>' : '') + 'SECTOR ' + (lv() + 1) + '<br>' + SECTORS[i].name.toUpperCase(), 2.8);
+    Dlg.start(G.lap && i === 0 ? 'lap' : 's' + i);
     if (this.hs && G.players[0].down) this.hsSwitch(); // the saucer crashed as the last sector ended: hand over now
   },
   bossIntro(type) { Boss.spawn(type); Dlg.start(type); },
@@ -1952,7 +2090,6 @@ const Game = {
     Input.endFrame();
   },
   sectorDone() {
-    if (G.sector >= SECTORS.length - 1) { W.state = 'clear'; W.clearT = 99; Dlg.start('win', () => this.results(true)); return; }
     this.openTree();
   },
   gameOver() { this.results(false); },
@@ -1963,7 +2100,7 @@ const Game = {
     const best = save.best || 0; if (tk > best) { save.best = tk; writeSave(); }
     if (this.hs || G.vs) return this.hsResults(won);
     $('over').innerHTML = `<h2>${won ? 'Snugglebury is quiet' : 'Saucer down'}</h2>
-      <div class="small" style="font-size:14px;color:#fff">Body count: <b style="color:#ff5ca8">${tk}</b><br>Buildings wrecked: ${G.wrecked}<br>Glow caught: ${G.freed}<br>Wishes popped: ${G.killsTotal}<br>Reached: ${G.sector + 1}. ${sec().name}</div>
+      <div class="small" style="font-size:14px;color:#fff">Body count: <b style="color:#ff5ca8">${tk}</b><br>Buildings wrecked: ${G.wrecked}<br>Glow caught: ${G.freed}<br>Wishes popped: ${G.killsTotal}<br>Reached: ${lv() + 1}. ${sec().name}${G.lap ? ' (lap ' + (G.lap + 1) + ')' : ''}</div>
       <h2 style="color:#4de8ff;font-size:20px">${rank}</h2>
       <div class="small">Best body count: ${Math.max(best, tk)}</div>
       <button class="mb go" data-go="again">Again</button><button class="mb alt" data-go="title">Title</button>`;
@@ -1983,7 +2120,7 @@ const Game = {
     this.scene = 'swap'; Hud.show(false); Hud.boss(null); Dlg.end(true);
     const col = n => n === 1 ? '#4de8ff' : '#ffe14d', left = H.hp[next - 1];
     $('over').innerHTML = `<h2 style="color:${col(next)}">Player ${next} flies</h2>
-      <div class="small" style="font-size:14px;color:#fff">${left} saucer${left === 1 ? '' : 's'} left · Sector ${G.sector + 1}<br>Bodies: <b style="color:${col(1)}">P1 ${H.body[0]}</b> · <b style="color:${col(2)}">P2 ${H.body[1]}</b></div>
+      <div class="small" style="font-size:14px;color:#fff">${left} saucer${left === 1 ? '' : 's'} left · Sector ${lv() + 1}<br>Bodies: <b style="color:${col(1)}">P1 ${H.body[0]}</b> · <b style="color:${col(2)}">P2 ${H.body[1]}</b></div>
       <div class="small">${H.hp[other - 1] > 0 ? 'Player ' + other + ', you\'re the bears now. Root for them.' : 'Player ' + other + ' is out of saucers.'}</div>
       <button class="mb go" data-go="hsGo">Go!</button>`;
     this.screen('over'); Snd.play('blip');
@@ -1998,7 +2135,7 @@ const Game = {
   hsResults(won) {
     const H = this.hs || { body: G.vs }, [a, b] = H.body, w = a === b ? 0 : a > b ? 1 : 2;
     const card = n => { const r = H.body[n - 1], rank = RANKS.filter(k => r >= k[0]).pop()[1]; return `<div class="small" style="font-size:13px;color:#fff;min-width:140px"><b style="color:${n === 1 ? '#4de8ff' : '#ffe14d'};font-family:SilkB">PLAYER ${n}</b><br>Body count <b style="color:#ff5ca8">${r}</b><br>${rank}</div>`; };
-    $('over').innerHTML = `<h2>${w ? 'Player ' + w + ' wins!' : 'A tie!'}</h2><div class="small">${won ? 'Snugglebury is quiet' : 'Both saucers down'} · reached sector ${G.sector + 1}</div><div class="row">${card(1)}${card(2)}</div>
+    $('over').innerHTML = `<h2>${w ? 'Player ' + w + ' wins!' : 'A tie!'}</h2><div class="small">${won ? 'Snugglebury is quiet' : 'Both saucers down'} · reached sector ${lv() + 1}</div><div class="row">${card(1)}${card(2)}</div>
       <button class="mb go" data-go="again">Again</button><button class="mb alt" data-go="title">Title</button>`;
     this.screen('over'); Snd.play(won ? 'win' : 'hurt');
   },
@@ -2012,7 +2149,7 @@ const Game = {
       let pips = ''; for (let i = 0; i < max; i++) pips += '<i class="' + (i < l ? 'f' : '') + '"></i>';
       return `<button class="node ${can ? 'can' : ''} ${isMax ? 'max' : ''} ${locked ? 'lock' : ''}" data-node="${n.id}" ${can ? '' : 'disabled'}><span class="cost">${isMax ? 'MAX' : locked ? '🔒' : cost + ' ✦'}</span><b>${n.name}</b>${n.desc}<div class="lv">${pips}</div></button>`;
     };
-    const next = SECTORS[G.sector + 1];
+    const nI = (G.sector + 1) % SECTORS.length, next = SECTORS[nI], nLap = G.sector + 1 >= SECTORS.length;
     const hurt = G.players.some(p => p.hp < maxHp()) || (this.hs && this.hs.hp.some(h => h > 0 && h < maxHp())), canRep = hurt && G.sparks >= T.shop.repairCost;
     const ready = col => col === 'hush' && !tifOpen ? 0 : TREE[col].filter(n => lvl(n.id) < n.cost.length && G.sparks >= n.cost[lvl(n.id)]).length;
     if (!this.treeTab) this.treeTab = 'giggle';
@@ -2027,7 +2164,7 @@ const Game = {
         <div class="col che ${sel('giggle')}"><h3>GIGGLE</h3><div class="sub">spread gun</div>${TREE.giggle.map(n => node(n, 'giggle')).join('')}</div>
       </div>
       <div class="row"><button class="mb red" data-go="repair" ${canRep ? '' : 'disabled'}>+1 saucer (${T.shop.repairCost} ✦)</button>
-      <button class="mb go" data-go="launch">Launch ▸ ${next ? (G.sector + 2) + '. ' + next.name : ''}</button></div>`;
+      <button class="mb go" data-go="launch">Launch ▸ ${nLap ? 'LAP ' + (G.lap + 2) + ' · ' : ''}${lv() + 2}. ${next.name}${next.region !== sec().region ? ' (' + REGIONS[next.region].name + ')' : ''}</button></div>`;
     $('tree').onclick = e => { const t = e.target.closest('[data-tab]'); if (t) { this.treeTab = t.dataset.tab; Snd.play('blip'); this.drawTree(); return; } const b = e.target.closest('[data-node]'); if (b) this.buy(b.dataset.node); };
   },
   buy(id) {
@@ -2039,7 +2176,7 @@ const Game = {
   },
   hsBoost() { const H = this.hs; if (!H) return; const o = 2 - H.turn; if (H.hp[o] > 0) H.hp[o] = Math.min(maxHp(), H.hp[o] + 1); H.hp[H.turn - 1] = G.players[0].hp; },
   repair() { if (G.sparks < T.shop.repairCost) return; G.sparks -= T.shop.repairCost; for (const p of G.players) p.hp = Math.min(maxHp(), p.hp + 1); this.hsBoost(); Snd.play('buy'); this.drawTree(); },
-  launch() { this.beginSector(G.sector + 1); },
+  launch() { const n = G.sector + 1; if (n >= SECTORS.length) G.lap++; this.beginSector(n % SECTORS.length); },
 };
 
 // =====================================================================
@@ -2053,14 +2190,14 @@ const Dev = {
   build() {
     const spr = (id, s, label) => '<button data-spawn="' + id + '"><img src="' + sprURL(s, 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + label + '</button>';
     let h = '<button class="x" data-a="close">✕</button><b>Dev Toolbox</b><div class="st" id="devSt"></div>';
-    h += '<h4>SECTORS</h4>' + SECTORS.map((s, i) => '<button data-sec="' + i + '">' + (i + 1) + '. ' + s.name + '</button>').join('');
-    h += '<br><button data-a="win">Win sector</button><button data-a="fail">Fail run</button><button data-a="tree">Open the Toy Chest</button><button data-a="finale">Jump to the Forever Scarf</button><button data-a="results">Results screen</button><button data-a="title">Title</button>';
+    h += '<h4>SECTORS</h4>' + SECTORS.map((s, i) => (i === 0 || SECTORS[i - 1].region !== s.region ? '<div class="st">' + REGIONS[s.region].name + '</div>' : '') + '<button data-sec="' + i + '">' + (i + 1) + '. ' + s.name + (s.boss ? (FOES[s.boss].mini ? ' ♛' : ' ☠') : '') + '</button>').join('') + '<br><button data-a="lapUp">Lap +1 (harder)</button><button data-a="lapDown">Lap -1</button>';
+    h += '<br><button data-a="win">Win sector</button><button data-a="fail">Fail run</button><button data-a="tree">Open the Toy Chest</button><button data-a="finale">Jump to the last boss</button><button data-a="results">Results screen</button><button data-a="title">Title</button>';
     h += '<h4>PLAYER</h4><button data-a="hp+">+1 saucer</button><button data-a="hp-">-1 saucer</button><button data-a="god" class="' + (Game.dev.god ? 'on' : '') + '">God mode</button><button data-a="sp">+200 ✦</button><button data-a="body+">+50 bodies</button><button data-a="orbG">Grumble orb</button><button data-a="orbC">Giggle orb</button><button data-a="swap">Swap gun</button>';
     h += '<h4>TOY CHEST (click = +1 level, free)</h4>' + [...TREE.grumble, ...TREE.hush, ...TREE.giggle].map(n => '<button data-node="' + n.id + '">' + n.name + ' ' + lvl(n.id) + '/' + n.cost.length + '</button>').join('') + '<button data-a="treeAll">Max all</button><button data-a="treeNone">Reset tree</button>';
-    h += '<h4>SPAWN</h4>' + spr('eyebat', 'eyebat0', 'Heart-bats') + spr('jelly', 'jelly0', 'Gumdrop') + spr('husk', 'husk0', 'Cub pods') + spr('splitter', 'splitter0', 'Rain cloud') + spr('mini', 'mini0', 'Puffs') + spr('swarm', 'mini0', 'Puff swarm') + spr('column', 'husk0', 'Pod column') + spr('moth', 'moth0', 'Candy moths') + spr('flake', 'flake0', 'Sugar flakes') + spr('reindeer', 'deer0', 'Rocky horses') + '<button data-rocket="mega"><img src="' + sprURL('rocketBig', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Mega rocket</button><button data-rocket="1"><img src="' + sprURL('rocketF', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Teddy rocket</button>' + '<div class="st">Light strikes: heart-bat = dart, gumdrop = sugar bomb, pod = night lance, cloud/puff = acid rain, moth = ricochet, flake = deep freeze, horse = stampede, bosses = meteor. Weak to Giggle: heart-bats, puffs, moths, horses, Gran-Gran. Weak to Grumble: pods, gumdrops, flakes, Jangles, the Scarf.</div>';
+    h += '<h4>SPAWN</h4>' + spr('eyebat', 'eyebat0', 'Heart-bats') + spr('jelly', 'jelly0', 'Gumdrop') + spr('husk', 'husk0', 'Cub pods') + spr('splitter', 'splitter0', 'Rain cloud') + spr('mini', 'mini0', 'Puffs') + spr('swarm', 'mini0', 'Puff swarm') + spr('column', 'husk0', 'Pod column') + spr('moth', 'moth0', 'Candy moths') + spr('flake', 'flake0', 'Sugar flakes') + spr('reindeer', 'deer0', 'Rocky horses') + '<button data-rocket="mega"><img src="' + sprURL('rocketBig', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Mega rocket</button><button data-rocket="1"><img src="' + sprURL('rocketF', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Teddy rocket</button>' + '<div class="st">Light strikes: heart-bat = dart, gumdrop = sugar bomb, pod = night lance, cloud/puff = acid rain, moth = ricochet, flake = deep freeze, horse = stampede, bosses = meteor, mini bosses = the strike of their wish. Regions: Cuddle Cosmos, Snowglobe Hollow, Dreamdeep, Sugarburn Wastes; each ends in a mini boss (♛) then a boss (☠); after the last one the run loops as a harder lap. Weak to Giggle: heart-bats, puffs, moths, horses, Gran-Gran, Betty, Mother Moth, Mama Mallow. Weak to Grumble: pods, gumdrops, flakes, Jangles, the Scarf, the Duchess, King Gumdrop.</div>';
     h += '<h4>PLANET</h4>' + TRIBE_IDS.map(id => '<button data-bear="' + id + '"><img src="' + sprURL('bear_' + id + '0', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + TRIBES[id].name + '</button>').join('') + BUILD_IDS.map(id => '<button data-build="' + id + '"><img src="' + sprURL(id === 'hut' ? 'cottage' : id, 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> ' + BUILDS[id].name + '</button>').join('') + '<button data-a="builtAll">Finish all builds</button><button data-a="bearsKill">Kill all bears</button><button data-a="buildsKill">Wreck all buildings</button><button data-a="ark">Cuddle Ark</button><button data-a="land">Land an enemy (helper)</button><button data-a="supply"><img src="' + sprURL('cargo_crate', 1) + '" style="height:12px;image-rendering:pixelated;vertical-align:middle"> Supply ship</button><button data-a="nobuild" class="' + (W && W.noBuild ? 'on' : '') + '">Stop building</button>';
     h += '<br>Drop light: ' + Object.keys(STRIKES).map(k => '<button data-strike="' + k + '">' + STRIKES[k].name + '</button>').join('');
-    h += '<br><button data-boss="wingeye">Boss: Gran-Gran Fuzz</button><button data-boss="klawz">Boss: Jangles in the Box</button><button data-boss="leviathan">Boss: The Forever Scarf</button><button data-a="boss50">Boss to 50%</button><button data-a="kill">Kill all</button><button data-a="bul">Clear bullets</button><button data-a="sparks">Shower of glow</button>';
+    h += '<br><button data-boss="wingeye">Boss: Gran-Gran Fuzz</button><button data-boss="klawz">Boss: Jangles in the Box</button><button data-boss="leviathan">Boss: The Forever Scarf</button><button data-boss="mallow">Boss: Mama Mallow</button><br><button data-boss="bigBetty">Mini: Big Bat Betty</button><button data-boss="flakeDuchess">Mini: Flake Duchess</button><button data-boss="motherMoth">Mini: Mother Moth</button><button data-boss="kingGumdrop">Mini: King Gumdrop</button><br><button data-a="boss50">Boss to 50%</button><button data-a="kill">Kill all</button><button data-a="bul">Clear bullets</button><button data-a="sparks">Shower of glow</button>';
     h += '<h4>WORLD</h4><button data-a="nospawn" class="' + (W && W.noSpawn ? 'on' : '') + '">Stop spawns</button>';
     for (const k of ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread', 'lollyTwin']) h += '<button data-trick="' + k + '" class="' + (G && sec().tricks.includes(k) ? 'on' : '') + '">' + k + '</button>';
     h += '<br>Speed: ' + [0.25, 0.5, 1, 2].map(s => '<button data-speed="' + s + '" class="' + (Game.speed === s ? 'on' : '') + '">' + s + 'x</button>').join('');
@@ -2086,7 +2223,7 @@ const Dev = {
       case 'win': this.ensure(); for (const f of W.foes) f.gone = true; W.boss = null; Hud.boss(null); W.kills = W.quota; W.bossDone = true; W.state = 'play'; break;
       case 'fail': this.ensure(); Game.dev.god = false; for (const p of G.players) { p.iT = 0; p.hp = 1; hurtPlayer(p); } break;
       case 'tree': if (!G) newRun(false); if (!W) startSector(G.sector); Game.openTree(); break;
-      case 'finale': if (!G) newRun(false); Game.beginSector(SECTORS.length - 1); Dlg.end(); W.foes = []; W.state = 'play'; Boss.spawn('leviathan'); break;
+      case 'finale': if (!G) newRun(false); Game.beginSector(SECTORS.length - 1); Dlg.end(); W.foes = []; W.state = 'play'; Boss.spawn(SECTORS[SECTORS.length - 1].boss); break;
       case 'results': if (!G) { newRun(false); startSector(0); } G.body = Math.max(G.body, 240); Game.results(true); break;
       case 'title': Game.toTitle(); break;
       case 'hp+': if (G) for (const p of G.players) { p.down = false; p.hp = Math.min(maxHp(), p.hp + 1); } break;
@@ -2106,13 +2243,15 @@ const Dev = {
       case 'treeAll': if (!G) newRun(false); for (const n of [...TREE.grumble, ...TREE.hush, ...TREE.giggle]) G.tree[n.id] = n.cost.length; if (Game.scene === 'tree') Game.drawTree(); break;
       case 'treeNone': if (G) G.tree = {}; if (Game.scene === 'tree') Game.drawTree(); break;
       case 'boss50': if (W && W.boss) W.boss.hp = W.boss.max * 0.49; break;
+      case 'lapUp': if (!G) newRun(false); G.lap++; Hud.dirty = true; break;
+      case 'lapDown': if (G) { G.lap = Math.max(0, G.lap - 1); Hud.dirty = true; } break;
       case 'kill': if (W) for (const f of W.foes.slice()) if (!f.dead) killFoe(f, ''); break;
       case 'bul': if (W) W.eb = []; break;
       case 'sparks': this.ensure(); dropSparks(F.x0 + F.w / 2, 80, 40, 60); break;
       case 'nospawn': this.ensure(); W.noSpawn = !W.noSpawn; break;
       case 'set': { const path = $('devPath').value.trim().split('.'), v = $('devVal').value; let o = T; for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; if (o && path.length) { const k = path[path.length - 1]; o[k] = isNaN(+v) ? v : +v; $('devOut').textContent = 'T.' + path.join('.') + ' = ' + JSON.stringify(o[k]); } break; }
       case 'get': { let o = T; for (const k of $('devPath').value.trim().split('.')) o = o && o[k]; $('devOut').textContent = JSON.stringify(o); break; }
-      case 'copy': { const s = JSON.stringify({ T, FOES, BUILDS, STRIKES, FOE_STRIKE, TRIBES, SECTORS, TREE }, null, 1); try { navigator.clipboard.writeText(s); $('devOut').textContent = 'Copied ' + s.length + ' characters.'; } catch (_) { $('devOut').textContent = s; } break; }
+      case 'copy': { const s = JSON.stringify({ T, FOES, BUILDS, STRIKES, FOE_STRIKE, TRIBES, REGIONS, SECTORS, MINI_T, TREE }, null, 1); try { navigator.clipboard.writeText(s); $('devOut').textContent = 'Copied ' + s.length + ' characters.'; } catch (_) { $('devOut').textContent = s; } break; }
     }
     Hud.dirty = true; this.build();
   },
@@ -2120,7 +2259,7 @@ const Dev = {
     if (!this.open) return; this.acc += dt; if (this.acc < 0.25) return; this.acc = 0;
     const el = $('devSt'); if (!el) return;
     if (!G || !W) { el.textContent = 'Scene: ' + Game.scene; return; }
-    el.textContent = `Scene: ${Game.scene} · state: ${W.state}\nSector ${G.sector + 1} ${sec().name} · popped ${W.kills}/${W.quota}\nFoes ${W.foes.length} · enemy bullets ${W.eb.length} · my bullets ${W.pb.length} · sparks ${W.sparks.length}\nBears ${W.bears.length} · buildings ${W.builds.length} (${W.builds.filter(b => b.state === 'build').length} going up) · arks ${W.arks}${W.ark ? ' (' + W.ark.phase + ')' : ''} · helpers ${W.helpers.length} · supply ships ${W.foes.filter(f => f.cargo).length} · next order ${W.orderT.toFixed(1)}s\nBody count ${G.body} · doom ${G.doom.toFixed(0)}% · wrecked ${G.wrecked} · ✦ ${G.sparks} · time ${W.t.toFixed(0)}s` + (W.boss ? `\nBoss ${W.boss.type} ${Math.ceil(W.boss.hp)}/${Math.ceil(W.boss.max)} pattern ${W.boss.pat}` : '');
+    el.textContent = `Scene: ${Game.scene} · state: ${W.state}\nSector ${G.sector + 1} ${sec().name} (${region().name}, lap ${G.lap + 1}, level ${lv() + 1}) · popped ${W.kills}/${W.quota}\nFoes ${W.foes.length} · enemy bullets ${W.eb.length} · my bullets ${W.pb.length} · sparks ${W.sparks.length}\nBears ${W.bears.length} · buildings ${W.builds.length} (${W.builds.filter(b => b.state === 'build').length} going up) · arks ${W.arks}${W.ark ? ' (' + W.ark.phase + ')' : ''} · helpers ${W.helpers.length} · supply ships ${W.foes.filter(f => f.cargo).length} · next order ${W.orderT.toFixed(1)}s\nBody count ${G.body} · doom ${G.doom.toFixed(0)}% · wrecked ${G.wrecked} · ✦ ${G.sparks} · time ${W.t.toFixed(0)}s` + (W.boss ? `\nBoss ${W.boss.type} ${Math.ceil(W.boss.hp)}/${Math.ceil(W.boss.max)} pattern ${W.boss.pat}` : '');
   },
 };
 
