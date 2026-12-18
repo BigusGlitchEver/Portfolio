@@ -160,7 +160,7 @@ const T = {
   bears: { start: 10, perSector: 3, cap: 28, speed: [6, 14], fleeSpeed: 42, fleeTime: 1.4, jobSpeed: 1.6 },
   homes: { first: 2.5, every: [6, 9], maxBase: 2, perSector: 1 },  // home-building runs on its own timer
   buildAnim: { blocks: 3, dropRate: 1.6, dropH: 12, pop: 0.45, cols: ['#d49a66', '#ffa3d1', '#9fd8ff', '#ffe14d'] }, // building: blocks falling onto the build line, squish-pop when done
-  ark: { trigger: 2, minTime: 6, cooldown: 14, hold: 6, extra: 4, perArk: 2, dropEvery: 0.28, speed: 45, hoverY: 0.26, buildBoost: 0.25, headStart: 0.5, wipeBodies: 10, wipeSparks: 20 }, // Cuddle Ark: when bears <= trigger it parachutes in start + extra (+perArk per earlier Ark); each Ark makes building buildBoost faster
+  ark: { trigger: 2, minTime: 6, cooldown: 14, extra: 4, perArk: 2, dropEvery: 0.35, speed: 60, topY: 58, chuteShare: 0.5, chuteFall: 30, chuteFire: [1.8, 2.8], chuteShot: 48, emerge: 0.9, buildBoost: 0.25, headStart: 0.5, wipeBodies: 10, wipeSparks: 20 }, // Cuddle Ark: when bears <= trigger it parachutes in start + extra (+perArk per earlier Ark); each Ark makes building buildBoost faster
   skyShot: { bodies: 5, sparks: 5 },  // bonus for shooting a bear the catapult or trampoline flung at you (bodies on top of the normal 1)
   helpers: { cap: 8, buildRate: 0.12, orderEvery: [5, 8], fireEvery: [2.6, 3.6], fireCut: 0.07, windup: 0.6, speed: 12, shotSpeed: 50, extraEvery: 3 },  // enemies that get past you land and help the bears: build speed, how often they order a build, shooting
   builds: { first: 5, every: [9, 13], everyCut: 0.07, maxBase: 1, crew: 3, rate: 0.085, minGap: 18 },  // rate: build progress per builder per second
@@ -291,7 +291,7 @@ const SCENES = {
   s5: [['fleet', 'Last run. Make it count.'], ['mayor', 'Granny is knitting us a scarf around the moon.']],
   leviathan: [['mayor', 'The Forever Scarf will keep us warm!']],
   win: [['mayor', '...Is anybuddy still giggling?']],
-  ark: [['mayor', 'Send everyone. Send the cubs.']],
+  ark: [['mayor', 'Send everyone. Hug it out of the sky!']],
 };
 // What the bears say down on the planet. One table per moment.
 const SAYS = {
@@ -304,6 +304,7 @@ const SAYS = {
   cargo:  ['Food is on the way!', "Don't shoot, it's soup!", 'Just snacks! Only snacks!', 'Medicine for the cubs!', 'Blankets for the cold!', 'Honey delivery!'],
   fed:    ['Food! Thank you!', 'The supplies made it!', 'Snacks for the cubs!', 'We can keep building!'],
   lost:   ['That was our food!', 'Our supplies!', 'The cubs needed that!', 'Why would you do that?'],
+  chute:  ['We love you!', 'Hugs incoming!', 'Catch this love!', 'Be nice to us!', 'Heart attack!'],
   idle:   ["We're not going to hurt you!", "We're unarmed!", 'Is someone up there?', 'Go away, please!', 'We were here first!'],
 };
 const SUPPLIES = { chance: { eyebat: 0.2, jelly: 0.5, splitter: 0.35, mini: 0.12, moth: 0.25, flake: 0.3, reindeer: 0.4 }, items: ['apple', 'honey', 'crate', 'cake', 'cookie'], buildBoost: 0.5, cubs: 1, fall: 45, dropAt: [0.42, 0.6], dropTime: 4.5, denyBodies: 3, denySparks: 5 }; // ships release food by parachute at dropAt (fraction of screen height) or after dropTime s; pop one before that to destroy it for a bonus // which ships carry food, and what a delivery does
@@ -940,24 +941,35 @@ function shipSay(dt) { // now and then a ship on screen calls out
 }
 function updateDrops(dt) { // food released by a ship floats down by parachute to the bears
   for (const d of W.drops) {
-    d.t += dt; d.vy = Math.min(SUPPLIES.fall, d.vy + 60 * dt); d.y += d.vy * dt; d.x += Math.sin(d.t * 2) * 4 * dt;
+    d.t += dt; d.vy = Math.min(d.bear ? T.ark.chuteFall : SUPPLIES.fall, d.vy + 60 * dt); d.y += d.vy * dt; d.x += Math.sin(d.t * 2) * 4 * dt;
+    if (d.bear) { // a parachuting bear: blows hearts at you on the way down, and you can shoot it
+      d.fireT -= dt; d.warn = d.fireT < T.windup ? 1 : 0;
+      if (d.fireT <= 0 && (W.state === 'play' || W.state === 'boss')) { d.fireT = rnd(...T.ark.chuteFire); const P = nearestP(d.x, d.y); if (P) { enemyShot(d.x, d.y, aimAt(d.x, d.y, P), T.ark.chuteShot + G.sector * 3, { heart: true, col: '#ff5ca8' }); Snd.play('blip'); } }
+      for (const b of W.pb) if (!b.dead && (b.x - d.x) ** 2 + (b.y - (d.y - 4)) ** 2 < 49) { b.dead = true; d.dead = true; airKill({ x: d.x, y: d.y }); popText(d.x, d.y - 12, 'POP', '#ffe14d'); break; }
+      if (d.dead) continue;
+    }
     const gy = planetTop(d.x); if (d.y >= gy - 3) { d.dead = true; if (d.bear) { const b = spawnBear(d.x, d.bear); if (b) { b.flee = 0.3; } burst(d.x, gy - 4, 5, ['#ffffff', '#ffa3d1'], 30, 0.3); } else deliverSupplies(d.x, d.cargo); }
   }
   W.drops = W.drops.filter(d => !d.dead);
 }
 function startArk() { // the planet is empty: wipeout bonus, then the Cuddle Ark brings a fresh, angrier batch
   const A = T.ark; W.arks++; W.arkLast = W.t;
-  W.ark = { x: F.x0 + F.w / 2, y: -30, t: 0, phase: 'down', dropT: 0, left: T.bears.start + G.sector * T.bears.perSector + A.extra + (W.arks - 1) * A.perArk };
-  W.spawnT = Math.max(W.spawnT, A.hold); W.flash = 0.35; addShake(3); Snd.play('roar');
+  W.ark = { x: F.x0 + F.w / 2, y: -30, t: 0, phase: 'down', dropT: 0, sayT: 0.8, left: T.bears.start + G.sector * T.bears.perSector + A.extra + (W.arks - 1) * A.perArk };
+  W.flash = 0.35; addShake(3); Snd.play('roar');
   addBody(A.wipeBodies); G.sparks += A.wipeSparks; popText(F.x0 + F.w / 2, VH * 0.45, 'WIPEOUT! +' + A.wipeBodies, '#ff5ca8');
   Hud.hint('SNUGGLEBURY IS EMPTY...<br>THE CUDDLE ARK IS COMING', 3); Dlg.start('ark'); Hud.dirty = true;
 }
 function updateArk(dt) {
   const k = W.ark; if (!k) return; const A = T.ark; k.t += dt; k.x = F.x0 + F.w / 2 + Math.sin(k.t * 0.8) * F.w * 0.18;
-  if (k.phase === 'down') { k.y += A.speed * dt; if (k.y >= VH * A.hoverY) { k.y = VH * A.hoverY; k.phase = 'drop'; } }
+  if (k.phase === 'down') { k.y += A.speed * dt; if (k.y >= A.topY) { k.y = A.topY; k.phase = 'drop'; } }
   else if (k.phase === 'drop') {
-    k.y = VH * A.hoverY + Math.sin(k.t * 2) * 2; k.dropT -= dt;
-    if (k.dropT <= 0 && k.left > 0) { k.dropT = A.dropEvery; k.left--; W.drops.push({ x: clamp(k.x + rnd(-14, 14), F.x0 + 6, F.x0 + F.w - 6), y: k.y + 10, vy: 0, t: 0, bear: pick(TRIBE_IDS) }); Snd.play('blip'); }
+    k.y = A.topY + Math.sin(k.t * 2) * 2; k.dropT -= dt;
+    if (k.dropT <= 0 && k.left > 0) {
+      k.dropT = A.dropEvery; k.left--;
+      if (Math.random() < A.chuteShare) { W.drops.push({ x: clamp(k.x + rnd(-14, 14), F.x0 + 6, F.x0 + F.w - 6), y: k.y + 10, vy: 0, t: 0, r: 6, bear: pick(TRIBE_IDS), fireT: rnd(...A.chuteFire) }); Snd.play('blip'); }
+      else { const b = spawnBear(fieldX()); if (b) { b.emerge = A.emerge; burst(b.x, planetTop(b.x) - 1, 6, ['#b07a4a', '#6b3b22', '#ffffff'], 30, 0.4); } }
+    }
+    k.sayT -= dt; if (k.sayT <= 0) { k.sayT = rnd(2, 3.5); const ch = W.drops.filter(d => d.bear && d.y > 30); if (ch.length) { const d = pick(ch); W.fx = W.fx.filter(q => !(q.kind === 'say' && q.f)); W.fx.push({ kind: 'say', f: d, x: d.x, y: d.y - 12, txt: pick(SAYS.chute), t: 0, life: SAY.life }); } }
     if (k.left <= 0) { k.phase = 'up'; if (!W.noBuild) { const b = orderBuild(); if (b) { b.prog = A.headStart; popText(b.x, planetTop(b.x) - 16, 'ANGRY NOW!', '#ff5ca8'); } } bearSay('arming', F.x0 + F.w / 2, true); }
   } else { k.y -= A.speed * 1.4 * dt; if (k.y < -40) W.ark = null; }
 }
@@ -1109,6 +1121,7 @@ function updateFolk(dt) {
   if (!W.noBuild && (W.state === 'play' || W.state === 'boss')) { W.orderT -= dt; if (W.orderT <= 0) { orderBuild(); W.orderT = rnd(...T.builds.every) * Math.max(0.4, 1 - G.sector * T.builds.everyCut); } }
   for (const br of W.bears) {
     br.t += dt;
+    if (br.emerge > 0) { br.emerge -= dt; if (Math.random() < dt * 12) burst(br.x + rnd(-3, 3), planetTop(br.x), 1, ['#b07a4a', '#6b3b22'], 25, 0.3); continue; } // digging up out of the ground
     if (br.frozen > 0) { br.frozen -= dt; if (br.frozen <= 0) { burst(br.x, planetTop(br.x) - 5, 6, ['#c8e8ff', '#ffffff'], 40, 0.4); killBear(br); } continue; }
     if (br.job && (br.job.dead || br.job.state !== 'build')) { br.job = null; br.state = 'walk'; }
     if (br.flee > 0) { br.flee -= dt; br.state = 'flee'; br.x += br.dir * B.fleeSpeed * dt; }
@@ -1624,6 +1637,7 @@ const Render = {
       const gy = planetTop(br.x), fast = br.state === 'flee' ? 14 : br.state === 'build' ? 10 : 5;
       const fr = br.frozen > 0 ? 0 : ((br.t * fast) | 0) % 2, hop = br.state === 'build' && fr ? 1 : 0;
       const x = Math.round(br.x), y = Math.round(gy - 5 - hop);
+      if (br.emerge > 0) { const k = br.emerge / T.ark.emerge; c.save(); c.beginPath(); c.rect(x - 8, y - 12, 16, 12 + 3); c.clip(); drawSpr(c, 'bear_' + br.tribe + (((br.t * 10) | 0) % 2), x, y + Math.round(k * 12)); c.restore(); c.fillStyle = '#6b3b22'; c.fillRect(x - 5, Math.round(gy) + 1, 11, 2); continue; }
       drawSpr(c, 'bear_' + br.tribe + fr, x, y);
       if (br.frozen > 0) { c.fillStyle = 'rgba(159,216,255,0.6)'; c.fillRect(x - 5, y - 6, 11, 12); }
       if (br.job && br.state === 'walk') { c.fillStyle = OUTLINE; c.fillRect(x - 5, y - 9, 11, 3); c.fillStyle = br.job.type === 'hut' ? '#d49a66' : '#c8d6ff'; c.fillRect(x - 4, y - 8, 9, 1); } // carrying a plank
@@ -1631,7 +1645,7 @@ const Render = {
       if (br.state === 'flee' && ((br.t * 6) | 0) % 2) { c.fillStyle = '#fff'; c.fillRect(x - 1, y - 11, 1, 3); c.fillRect(x + 1, y - 11, 1, 3); }
     }
     if (W.ark) this.ark(c, W.ark, t);
-    for (const d of W.drops) { const x = Math.round(d.x), y = Math.round(d.y); c.fillStyle = OUTLINE; c.fillRect(x - 6, y - 12, 13, 4); c.fillStyle = '#ffa3d1'; c.fillRect(x - 5, y - 11, 11, 2); c.fillStyle = '#ffffff'; c.fillRect(x - 1, y - 11, 3, 2); c.fillRect(x - 5, y - 9, 1, 5); c.fillRect(x + 5, y - 9, 1, 5); drawSpr(c, d.bear ? 'bear_' + d.bear + '0' : 'cargo_' + d.cargo, x, d.bear ? y - 2 : y); }
+    for (const d of W.drops) { const x = Math.round(d.x), y = Math.round(d.y); c.fillStyle = OUTLINE; c.fillRect(x - 6, y - 12, 13, 4); c.fillStyle = '#ffa3d1'; c.fillRect(x - 5, y - 11, 11, 2); c.fillStyle = '#ffffff'; c.fillRect(x - 1, y - 11, 3, 2); c.fillRect(x - 5, y - 9, 1, 5); c.fillRect(x + 5, y - 9, 1, 5); drawSpr(c, d.bear ? 'bear_' + d.bear + '0' : 'cargo_' + d.cargo, x, d.bear ? y - 2 : y); if (d.warn) this.bang(c, x + 8, y - 12, t); }
     for (const h of W.helpers) { // landed enemies: same sprite, little hard hat
       const id = HELPER_SPR[h.type], fr = ((h.t * (h.state === 'build' ? 10 : 5)) | 0) % 2, S = SPR[id + '0'], gy = planetTop(h.x), x = Math.round(h.x), y = Math.round(gy - S.h / 2 + 1 - (h.state === 'build' ? fr : 0));
       drawSpr(c, id + fr, x, y, false, (h.type === 'moth' || h.type === 'reindeer') && h.dir < 0);
@@ -1649,7 +1663,6 @@ const Render = {
     for (let i = -2; i <= 2; i++) { const px = x + i * 7; disc(c, px, y + 2, 3, OUTLINE); disc(c, px, y + 2, 2, '#fff6a8'); c.fillStyle = OUTLINE; c.fillRect(px - 1, y + 1, 1, 1); c.fillRect(px + 1, y + 1, 1, 1); }
     c.fillStyle = '#ffffff'; for (let i = 0; i < 3; i++) { const hx = x - 12 + i * 12, hy = y + 6; c.fillRect(hx, hy, 1, 1); c.fillRect(hx + 2, hy, 1, 1); c.fillRect(hx, hy + 1, 3, 1); c.fillRect(hx + 1, hy + 2, 1, 1); }
     if (k.phase === 'drop' && ((t * 6) | 0) % 2) { c.fillStyle = '#ffe14d'; c.fillRect(x - 3, y + 11, 7, 1); }
-    this.text(c, 'CUDDLE ARK', x, y - 30, '#ffe14d');
   },
   bubble(c, q) { // a speech bubble: white box, dark outline, little tail down to the bear
     c.font = '8px Silk, monospace'; const words = q.txt.split(' '), lines = []; let cur = '';
