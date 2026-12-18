@@ -118,6 +118,26 @@ type Game = {
 
 const games: Game[] = [
   {
+    slug: 'plush-panic',
+    title: 'Plush Panic',
+    tags: ['Pixel-art vertical shooter', '2 player', 'Phone upright'],
+    blurb: "You fly an alien saucer over Snugglebury, a candy-coloured planet of teddy bears with symbols on their tummies. Pop the wishes falling from the sky and catch the light they drop: it dives down onto the bears below. They build cozy homes, then pillow forts, hug cannons, teddy rockets, catapults and a giant robot bear to fight back, and they beg you to stop the whole time. Six sectors, three bosses, and a body count for a score.",
+    howToPlay: [
+      "Drag anywhere, or use the arrows or WASD, to fly. Your saucer fires on its own.",
+      "Swap between the wide Giggle gun and the heavy Grumble gun with the round button, X or Shift. Some wishes are tough against one gun.",
+      "Catch the light that wishes drop. It dives at the nearest bear or building under you, and every kind of wish hits differently: darts, sugar bombs, acid rain, deep freeze, stampedes.",
+      "Only your light can wreck what the bears build. Watch for the “!” before cannons fire, and the flashing column before a rainbow tower beams.",
+      "Spend your glow in the Toy Chest between sectors on gun upgrades and spare saucers.",
+      "2 Player: one planet, one phone. Each time the saucer blows up, hand it to the other player. Most bodies wins.",
+    ],
+    media: [
+      { type: 'image', src: '/proto/media/plush-panic/shot-gameplay.jpg', alt: 'Plush Panic — the bears build homes and cannons while wishes fall' },
+      { type: 'image', src: '/proto/media/plush-panic/shot-title.jpg', alt: 'Plush Panic — title screen' },
+      { type: 'image', src: '/proto/media/plush-panic/shot-plead.jpg', alt: 'Plush Panic — a bear pleads from the planet' },
+      { type: 'image', src: '/proto/media/plush-panic/shot-boss.jpg', alt: 'Plush Panic — the Forever Scarf coiled round the moon' },
+    ],
+  },
+  {
     slug: 'trickle-down',
     title: 'Trickle Down',
     tags: ['Pixel-art arcade shooter', '2 player', 'Phone sideways'],
