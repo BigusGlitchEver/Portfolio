@@ -7,11 +7,16 @@ export default function ProtoFrame({
   src,
   background = '#171a21',
   portrait = false,
+  icon,
+  manifest,
 }: {
   title: string;
   src: string;
   background?: string;
   portrait?: boolean;
+  // Home-screen icon (180px PNG) and web app manifest, used when the game is saved to a phone.
+  icon?: string;
+  manifest?: string;
 }) {
   return (
     <div
@@ -27,6 +32,11 @@ export default function ProtoFrame({
       <Head>
         <title>{`${title} — Prototype`}</title>
         <meta name="robots" content="noindex, nofollow" />
+        {icon && <link rel="apple-touch-icon" href={icon} />}
+        {icon && <link rel="icon" type="image/png" href={icon} />}
+        {manifest && <link rel="manifest" href={manifest} />}
+        {(icon || manifest) && <meta name="theme-color" content={background} />}
+        {(icon || manifest) && <meta name="apple-mobile-web-app-title" content={title} />}
       </Head>
       <iframe
         src={src}
