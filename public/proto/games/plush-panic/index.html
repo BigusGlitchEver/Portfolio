@@ -62,6 +62,9 @@ body.mayor #coach{display:block}
 #mayMenu button.rec{border-color:#ffe14d;background:#6a2bb5}
 @keyframes tipPulse{0%,100%{box-shadow:0 0 0 3px #ffe14d;transform:scale(1)}50%{box-shadow:0 0 0 9px rgba(255,225,77,.25);transform:scale(1.08)}}
 .pulse{animation:tipPulse .6s ease-in-out infinite}
+.dbtn{font-family:'SilkB',monospace;font-size:12px;padding:6px 10px;margin:0 2px;border:2px solid #160d26;background:#3e3a57;color:#fff;box-shadow:0 2px 0 #160d26}.dbtn.on{background:#1f9e5a;outline:2px solid #fff}
+#hud.slim #secName{display:none}#hud.calm #sparkTxt{visibility:hidden}
+.mb:disabled{opacity:.4}
 /* menus */
 .scr{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;z-index:5}
 .scr.on{display:flex}
@@ -165,12 +168,14 @@ h2{font-family:'SilkB',monospace;font-size:26px;color:#ffe14d;text-shadow:3px 3p
   <div class="small">Fly at the same time. Most bodies wins.</div>
   <button class="mb alt" data-go="start2">Take turns</button>
   <div class="small">One phone, pass it on each crash.</div>
-  <button class="mb gold" data-go="vsBears">Saucer vs Bears</button>
-  <div class="small">One flies (keys or controller), one is the Mayor (touch or mouse).</div>
+  <button class="mb gold" data-go="vsBears" id="vsBearsBtn">Saucer vs Bears</button>
+  <div class="small" id="vsBearsTxt">One flies (keys or controller), one is the Mayor (touch or mouse).</div>
   <button class="mb" data-go="title">Back</button>
 </div>
 <div class="scr dim" id="options">
   <h2>Options</h2>
+  <div class="opt">Difficulty <span id="diffRow"></span></div>
+  <div class="small" id="diffMsg"></div>
   <label class="opt"><input type="checkbox" id="optSnd"> Sound</label>
   <label class="opt"><input type="checkbox" id="optShake"> Screen shake</label>
   <label class="opt"><input type="checkbox" id="optDev"> Dev toolbox</label>
@@ -231,6 +236,21 @@ const T = {
   },
   shake: 1,
 };
+
+// Difficulty. hp = extra saucers; shots = share of enemy shots that get fired; shotSpeed/spawn/quota/build/foeHp/cap multiply the normal numbers.
+// aiLives multiplies the computer saucer's lives when you play the bears. all = every system is on from stage 1 (no slow teaching).
+const DIFFS = {
+  cozy:   { name: 'Cozy',   hp: 2,  shots: 0.6, shotSpeed: 0.8,  spawn: 1.25, quota: 0.8, build: 0.7,  foeHp: 0.85, cap: 0.75, aiLives: 0.6, desc: 'More saucers, fewer and slower shots. Best for a first run.' },
+  normal: { name: 'Normal', hp: 0,  shots: 1,   shotSpeed: 1,    spawn: 1,    quota: 1,   build: 1,    foeHp: 1,    cap: 1,    aiLives: 1,   desc: 'The game as tuned.' },
+  spicy:  { name: 'Spicy',  hp: -1, shots: 1,   shotSpeed: 1.15, spawn: 0.85, quota: 1.1, build: 1.25, foeHp: 1.15, cap: 1.2,  aiLives: 1.4, all: true, desc: 'Everything is on from stage 1. Faster and tougher.' },
+};
+const DIFF_IDS = ['cozy', 'normal', 'spicy'];
+// One new system per stage on the first lap (saucer side). Number = stage index (0 = stage 1) where it switches on.
+const UNLOCKS = { weapons: 1, helpers: 2, supplies: 3, ark: 4 };
+const UNLOCK_TXT = { weapons: 'NEW: THE BEARS FIGHT BACK!<br>THEIR BUILDINGS SHOOT', helpers: 'NEW: WISHES THAT GET PAST YOU<br>LAND AND HELP THE BEARS', supplies: 'NEW: SUPPLY SHIPS<br>POP THEM BEFORE THE DROP', ark: 'NEW: WIPE THE TOWN OUT<br>AND THE CUDDLE ARK COMES' };
+// The first stages are calmer: fewer bubbles, slower and thinner sky, slim HUD. regrow = bears that dig back up when the town is empty before the Ark is unlocked.
+const QUIET = { stages: 2, sayGap: 3.5, idleEvery: [9, 14], shipEvery: [7, 11], stars: 0.4, skySpeed: 0.5, regrow: 5, hudSlimAfter: 4 };
+const BEARS_UNLOCK = 2; // clear this many stages on the saucer side to open "Play as the Bears"
 
 // Wishes: the things falling from the sky. hp, glow dropped, body radius, extra numbers per type.
 const FOES = {
@@ -492,7 +512,7 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const pickW = obj => { let s = 0; for (const k in obj) s += obj[k]; let r = Math.random() * s; for (const k in obj) { r -= obj[k]; if (r <= 0) return k; } return Object.keys(obj)[0]; };
 
 const SAVE_KEY = 'plush_panic_v1';
-let save = { opts: { snd: true, shake: true, dev: true, tips: true }, best: 0, tips: {} };
+let save = { opts: { snd: true, shake: true, dev: true, tips: true, diff: 'cozy' }, best: 0, tips: {}, bearsOpen: false };
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) save = Object.assign(save, s, { opts: Object.assign(save.opts, s.opts || {}) }); } catch (e) { }
 const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { } };
 
@@ -839,15 +859,16 @@ const Sky = {
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, sec.sky[0]); g.addColorStop(1, sec.sky[1]);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     if (this.nebFor !== sec.neb + W + 'x' + H) this.buildNeb(W, H, sec.neb);
-    const off = (t * 6) % (H * 2); ctx.drawImage(this.neb, 0, off - H * 2); ctx.drawImage(this.neb, 0, off);
+    const calm = quiet(), sk = calm ? QUIET.skySpeed : 1;
+    const off = (t * 6 * sk) % (H * 2); ctx.drawImage(this.neb, 0, off - H * 2); ctx.drawImage(this.neb, 0, off);
     const bg = (REGIONS[sec.region] || REGIONS.cosmos).bg;
     if (bg === 'snow') this.aurora(ctx, W, H, t);
     if (bg === 'dream') this.dream(ctx, W, H, t);
     if (bg === 'sugar') this.sugar(ctx, W, H, t);
     if (sec.snow) for (let i = 0; i < 90; i++) { const sp = 12 + (i % 4) * 7, x = ((i * 97.3) % W + Math.sin(t * 0.9 + i) * 5 + W) % W, y = (i * 53.7 + t * sp) % H; ctx.fillStyle = i % 5 ? '#ffffff' : '#c8d6ff'; ctx.fillRect(Math.floor(x), Math.floor(y), i % 3 ? 1 : 2, i % 3 ? 1 : 2); }
-    const starN = bg === 'sugar' ? 30 : bg === 'snow' ? 80 : this.stars.length;
+    const starN = Math.round((bg === 'sugar' ? 30 : bg === 'snow' ? 80 : this.stars.length) * (calm ? QUIET.stars : 1));
     for (let k = 0; k < starN; k++) { const s = this.stars[k];
-      const y = (s.y * H + t * s.z * 14) % H; ctx.fillStyle = s.c;
+      const y = (s.y * H + t * s.z * 14 * sk) % H; ctx.fillStyle = s.c;
       ctx.fillRect(Math.floor(s.x * W), Math.floor(y), 1, s.z === 3 ? 2 : 1);
     }
     // side pillars (only when the screen is wider than the play field)
@@ -908,22 +929,26 @@ let G = null;  // run (persists across sectors)
 let W = null;  // sector world
 
 const lvl = id => (G && G.tree[id]) || 0;
+const diff = () => DIFFS[(G && G.diff) || save.opts.diff] || DIFFS.normal;
+const unlocked = k => !G || G.mayor || G.lap > 0 || diff().all || Game.dev.allSys || G.sector >= UNLOCKS[k]; // the systems a new player meets one at a time
+const quiet = () => !!(G && !G.lap && G.sector < QUIET.stages && !diff().all && !G.mayor);
+const baseHp = () => Math.max(1, T.player.hp + (G && G.ai ? 0 : diff().hp));
 const lv = () => G ? G.sector + G.lap * SECTORS.length : 0; // difficulty level: keeps climbing through every lap
 const region = () => REGIONS[SECTORS[G ? G.sector : 0].region];
 
 function newRun(two = false) {
-  G = { heal: new Float32Array(Planet.NW * Planet.NH), blooms: [], sector: 0, lap: 0, doom: 0, body: 0, wrecked: 0, sparks: 0, freed: 0, killsTotal: 0, tree: {}, two, players: [] };
+  G = { diff: save.opts.diff, heal: new Float32Array(Planet.NW * Planet.NH), blooms: [], sector: 0, lap: 0, doom: 0, body: 0, wrecked: 0, sparks: 0, freed: 0, killsTotal: 0, tree: {}, two, players: [] };
   G.players.push(makePlayer(0));
   if (two) G.players.push(makePlayer(1));
 }
-function makePlayer(id) { return { id, x: 0, y: 0, hp: T.player.hp, gun: id ? 'gev' : 'che', fireT: 0, fireT2: 0, shotN: 0, iT: 0, down: false, flash: 0, harmT: 0, orb: { gev: 0, che: 0 }, tilt: 0 }; }
-const maxHp = () => T.player.hp + lvl('t_beauty');
+function makePlayer(id) { return { id, x: 0, y: 0, hp: baseHp(), gun: id ? 'gev' : 'che', fireT: 0, fireT2: 0, shotN: 0, iT: 0, down: false, flash: 0, harmT: 0, orb: { gev: 0, che: 0 }, tilt: 0 }; }
+const maxHp = () => baseHp() + lvl('t_beauty');
 
 function startSector(i) {
   G.sector = i;
   const S = SECTORS[i];
   Planet.setRegion(S.region);
-  W = { t: 0, foes: [], pb: [], eb: [], sparks: [], parts: [], fx: [], beams: [], kills: 0, quota: S.quota + G.lap * T.endless.quota, spawnT: T.director.firstGroup, state: 'play', boss: null, bossDone: false, shake: 0, flash: 0, clearT: 0, overT: 0, noSpawn: false, noBuild: false, bears: [], builds: [], rollers: [], helpers: [], drops: [], ark: null, arks: 0, arkLast: -99, shipSayT: rnd(1.5, 3), orderT: T.builds.first, homeT: T.homes.first, sayT: 1.5, idleSayT: rnd(...SAY.idleEvery) };
+  W = { t: 0, foes: [], pb: [], eb: [], sparks: [], parts: [], fx: [], beams: [], kills: 0, quota: Math.max(4, Math.round((S.quota + G.lap * T.endless.quota) * diff().quota)), spawnT: T.director.firstGroup, state: 'play', boss: null, bossDone: false, shake: 0, flash: 0, clearT: 0, overT: 0, noSpawn: false, noBuild: false, bears: [], builds: [], rollers: [], helpers: [], drops: [], ark: null, arks: 0, arkLast: -99, shipSayT: rnd(1.5, 3), orderT: T.builds.first, homeT: T.homes.first, sayT: 1.5, idleSayT: rnd(...SAY.idleEvery) };
   if (G.mayor) Mayor.start();
   initFolk();
   G.players.forEach((p, k) => { p.x = F.x0 + F.w * (G.two ? (k ? 0.65 : 0.35) : 0.5); p.y = VH - surfH() - 70; p.iT = 1; p.down = p.hp <= 0 ? true : false; p.orb = { gev: 0, che: 0 }; });
@@ -1012,8 +1037,8 @@ function hurtPlayer(p) {
 // ---------------- enemies ----------------
 function spawnFoe(type, x, y, extra = {}) {
   const D = FOES[type];
-  const f = Object.assign({ type, x, y, vx: 0, vy: 0, hp: D.hp * (1 + lv() * 0.12), max: 0, r: D.r, t: 0, ph: Math.random() * 6.28, flash: 0, warn: 0, dead: false, state: 'enter', anim: Math.random() }, extra);
-  if (!D.boss && !f.cargo && Math.random() < (SUPPLIES.chance[type] || 0)) f.cargo = pick(SUPPLIES.items);
+  const f = Object.assign({ type, x, y, vx: 0, vy: 0, hp: D.hp * (1 + lv() * 0.12) * diff().foeHp, max: 0, r: D.r, t: 0, ph: Math.random() * 6.28, flash: 0, warn: 0, dead: false, state: 'enter', anim: Math.random() }, extra);
+  if (!D.boss && !f.cargo && unlocked('supplies') && Math.random() < (SUPPLIES.chance[type] || 0)) f.cargo = pick(SUPPLIES.items);
   f.max = f.hp; W.foes.push(f); return f;
 }
 function spawnGroup(type) {
@@ -1046,7 +1071,7 @@ function spawnGroup(type) {
   }
 }
 let VOLLEY = false; // true while a Mayor's volley is firing: those shots are faster and steer toward the saucer
-function enemyShot(x, y, ang, spd, opts = {}) { if (VOLLEY) { spd *= T.mayor.shotMul; opts = Object.assign({ home: T.mayor.seek, turn: T.mayor.seekTurn, hitR: T.mayor.hitR }, opts); } W.eb.push(Object.assign({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: 2, col: '#ff5ce1', soft: false, hp: 1, t: 0 }, opts)); }
+function enemyShot(x, y, ang, spd, opts = {}) { if (!VOLLEY && G && !G.ai) { const D = diff(); if (D.shots < 1 && Math.random() > D.shots) return; spd *= D.shotSpeed; } if (VOLLEY) { spd *= T.mayor.shotMul; opts = Object.assign({ home: T.mayor.seek, turn: T.mayor.seekTurn, hitR: T.mayor.hitR }, opts); } W.eb.push(Object.assign({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: 2, col: '#ff5ce1', soft: false, hp: 1, t: 0 }, opts)); }
 const aimAt = (x, y, p) => p ? Math.atan2(p.y - y, p.x - x) : Math.PI / 2;
 
 function updateFoe(f, dt) {
@@ -1139,7 +1164,7 @@ function updateFoe(f, dt) {
   }
   if (f.cargo && !f.dead && (f.y > (f.dropY || (f.dropY = VH * rnd(...SUPPLIES.dropAt))) || (f.t > SUPPLIES.dropTime && f.x > F.x0 + 6 && f.x < F.x0 + F.w - 6))) { W.drops.push({ x: clamp(f.x, F.x0 + 6, F.x0 + F.w - 6), y: f.y + f.r + 5, vy: 0, cargo: f.cargo, t: 0 }); f.cargo = null; Snd.play('blip'); }
   // got past you and touched the ground: lands and helps the bears
-  if (!f.dead && !f.gone && HELPER_SHOTS[f.type] && f.y + 3 >= planetTop(f.x) && f.x > F.x0 && f.x < F.x0 + F.w) { landFoe(f.type, f.x, f.y); if (f.cargo) deliverSupplies(f.x, f.cargo); f.gone = true; return; }
+  if (!f.dead && !f.gone && HELPER_SHOTS[f.type] && f.y + 3 >= planetTop(f.x) && f.x > F.x0 && f.x < F.x0 + F.w) { if (unlocked('helpers')) landFoe(f.type, f.x, f.y); else burst(f.x, planetTop(f.x) - 3, 8, ['#ffe14d', '#ffffff'], 40, 0.4); if (f.cargo) deliverSupplies(f.x, f.cargo); f.gone = true; return; }
   // body contact
   if (!f.dead && !f.gone && f.y > 0) for (const p of alive()) if ((p.x - f.x) ** 2 + (p.y - f.y) ** 2 < (f.r * 0.8 + T.player.hitR) ** 2) hurtPlayer(p);
 }
@@ -1176,11 +1201,11 @@ function deliverSupplies(x, cargo) {
   popText(x, gy - 26, 'SUPPLIES!', '#8ff0c0'); bearSay('fed', x, true); Snd.play('built'); Hud.dirty = true;
 }
 function shipSay(dt) { // now and then a ship on screen calls out
-  W.shipSayT -= dt; if (W.shipSayT > 0) return; W.shipSayT = rnd(...SHIP_SAY.every);
+  W.shipSayT -= dt; if (W.shipSayT > 0) return; W.shipSayT = rnd(...(quiet() ? QUIET.shipEvery : SHIP_SAY.every));
+  if (W.fx.some(q => q.kind === 'say')) return; // one speech bubble at a time
   const pool = W.foes.filter(f => !f.dead && !f.gone && !FOES[f.type].boss && f.type !== 'teddyRocket' && f.y > 18 && f.y < VH * 0.6);
   if (!pool.length) return;
   const carriers = pool.filter(f => f.cargo), f = carriers.length && Math.random() < SHIP_SAY.cargoBias ? pick(carriers) : pick(pool);
-  W.fx = W.fx.filter(q => !(q.kind === 'say' && q.f));
   W.fx.push({ kind: 'say', f, x: f.x, y: f.y - f.r, txt: pick(SAYS[f.cargo ? 'cargo' : 'ship']), t: 0, life: SAY.life });
 }
 function updateDrops(dt) { // food released by a ship floats down by parachute to the bears
@@ -1213,7 +1238,7 @@ function updateArk(dt) {
       if (Math.random() < A.chuteShare) { W.drops.push({ x: clamp(k.x + rnd(-14, 14), F.x0 + 6, F.x0 + F.w - 6), y: k.y + 10, vy: 0, t: 0, r: 6, bear: pick(TRIBE_IDS), fireT: rnd(...A.chuteFire) }); Snd.play('blip'); }
       else { const b = spawnBear(fieldX()); if (b) { b.emerge = A.emerge; burst(b.x, planetTop(b.x) - 1, 6, ['#b07a4a', '#6b3b22', '#ffffff'], 30, 0.4); } }
     }
-    k.sayT -= dt; if (k.sayT <= 0) { k.sayT = rnd(2, 3.5); const ch = W.drops.filter(d => d.bear && d.y > 30); if (ch.length) { const d = pick(ch); W.fx = W.fx.filter(q => !(q.kind === 'say' && q.f)); W.fx.push({ kind: 'say', f: d, x: d.x, y: d.y - 12, txt: pick(SAYS.chute), t: 0, life: SAY.life }); } }
+    k.sayT -= dt; if (k.sayT <= 0) { k.sayT = rnd(2, 3.5); const ch = W.drops.filter(d => d.bear && d.y > 30); if (ch.length) { const d = pick(ch); W.fx = W.fx.filter(q => q.kind !== 'say'); W.fx.push({ kind: 'say', f: d, x: d.x, y: d.y - 12, txt: pick(SAYS.chute), t: 0, life: SAY.life }); } }
     if (k.left <= 0) { k.phase = 'up'; if (!W.noBuild) { const b = orderBuild(); if (b) { b.prog = A.headStart; popText(b.x, planetTop(b.x) - 16, 'ANGRY NOW!', '#ff5ca8'); } } bearSay('arming', F.x0 + F.w / 2, true); }
   } else { k.y -= A.speed * 1.4 * dt; if (k.y < -40) W.ark = null; }
 }
@@ -1352,7 +1377,7 @@ const sprOf = b => SPR[b.style || b.type];
 const rocketCountdown = () => { const D = BUILDS.rocket; return Math.max(D.minCountdown, D.countdown - lv() * D.perSector.countdown); };
 function orderBuild(type, atX) {
   const S = sec(), towers = W.builds.filter(b => b.type !== 'hut').length;
-  if (!type) { if (towers >= T.builds.maxBase + lv() || !S.builds) return null; type = pickW(S.builds); }
+  if (!type) { if (towers >= T.builds.maxBase + lv() || !S.builds || !unlocked('weapons')) return null; type = pickW(S.builds); }
   let x = fieldX();
   for (let i = 0; i < 10 && atX == null; i++) { x = fieldX(); if (!W.builds.some(b => Math.abs(b.x - x) < T.builds.minGap)) break; }
   if (atX != null) x = atX;
@@ -1375,7 +1400,7 @@ function updateFolk(dt) {
     else if (br.job) {
       const d = br.job.x - br.x;
       if (Math.abs(d) > 4) { br.state = 'walk'; br.dir = Math.sign(d); br.x += br.dir * br.sp * B.jobSpeed * dt; }
-      else { br.state = 'build'; br.job.prog += T.builds.rate * (BUILDS[br.job.type].buildMul || 1) * (1 + W.arks * T.ark.buildBoost) * (G.mayor && W.may.rallyT > 0 ? T.mayor.orders.rally.mul : 1) * dt; if (Math.random() < dt * 3) { burst(br.job.x + rnd(-3, 3), planetTop(br.job.x) - rnd(4, 10), 1, ['#ffe14d', '#ffffff'], 20, 0.2); Snd.play('build'); } }
+      else { br.state = 'build'; br.job.prog += T.builds.rate * (BUILDS[br.job.type].buildMul || 1) * (1 + W.arks * T.ark.buildBoost) * (G.mayor && W.may.rallyT > 0 ? T.mayor.orders.rally.mul : 1) * (G.mayor ? 1 : diff().build) * dt; if (Math.random() < dt * 3) { burst(br.job.x + rnd(-3, 3), planetTop(br.job.x) - rnd(4, 10), 1, ['#ffe14d', '#ffffff'], 20, 0.2); Snd.play('build'); } }
     } else {
       br.state = 'walk'; br.x += br.dir * br.sp * dt; br.turnT -= dt;
       if (br.turnT <= 0) { br.turnT = rnd(1.5, 4.5); if (Math.random() < 0.5) br.dir = -br.dir; }
@@ -1388,10 +1413,13 @@ function updateFolk(dt) {
   for (const r of W.rollers) rollerTick(r, dt);
   W.rollers = W.rollers.filter(r => r.t > 0);
   updateHelpers(dt); updateDrops(dt); shipSay(dt); updateArk(dt);
-  if (!W.ark && (W.state === 'play' || W.state === 'boss') && W.t > T.ark.minTime && W.t - W.arkLast > T.ark.cooldown && W.bears.length <= T.ark.trigger && (!G.mayor || G.arksLeft > 0)) startArk();
+  if (!W.ark && (W.state === 'play' || W.state === 'boss') && W.t > T.ark.minTime && W.t - W.arkLast > T.ark.cooldown && W.bears.length <= T.ark.trigger && (!G.mayor || G.arksLeft > 0)) {
+    if (unlocked('ark')) startArk();
+    else { W.arkLast = W.t; for (let i = 0; i < QUIET.regrow; i++) { const b = spawnBear(fieldX()); if (b) { b.emerge = T.ark.emerge; burst(b.x, planetTop(b.x) - 1, 6, ['#b07a4a', '#6b3b22', '#ffffff'], 30, 0.4); } } bearSay('cubs', F.x0 + F.w / 2, true); } // before the Ark is taught: a few bears quietly dig back up
+  }
   if (G.mayor) Mayor.checkLost();
   W.sayT -= dt; W.idleSayT -= dt;
-  if (W.idleSayT <= 0) { W.idleSayT = rnd(...SAY.idleEvery); const p = alive()[0]; if (p) bearSay('idle', p.x); }
+  if (W.idleSayT <= 0) { W.idleSayT = rnd(...(quiet() ? QUIET.idleEvery : SAY.idleEvery)); const p = alive()[0]; if (p) bearSay('idle', p.x); }
   for (const q of W.fx) if (q.kind === 'say' && q.br && !q.br.dead) q.x = q.br.x;
   for (const q of W.fx) if (q.kind === 'say' && q.f) { if (q.f.dead || q.f.gone) q.life = Math.min(q.life, q.t + 0.15); else { q.x = q.f.x; q.y = q.f.y - q.f.r; } }
   G.doom = Math.min(100, G.body / T.planet.fullDoom * 100);
@@ -1507,10 +1535,10 @@ function killBear(br) {
   Hud.dirty = true;
 }
 function bearSay(kind, near, force) { // a speech bubble over a bear near x
-  if (!W || (!force && W.sayT > 0)) return;
+  if (!W || (!force && (W.sayT > 0 || W.fx.some(q => q.kind === 'say')))) return; // one speech bubble at a time
   let best = null, bd = 1e9; for (const br of W.bears) { if (br.dead || br.frozen) continue; const d = Math.abs(br.x - near); if (d < bd) { bd = d; best = br; } }
   if (!best) return;
-  W.sayT = SAY.gap; W.fx = W.fx.filter(q => q.kind !== 'say' || q.f);
+  W.sayT = quiet() ? QUIET.sayGap : SAY.gap; W.fx = W.fx.filter(q => q.kind !== 'say');
   W.fx.push({ kind: 'say', br: best, x: best.x, txt: pick(SAYS[kind]), t: 0, life: SAY.life });
 }
 function scare(x, r) { if (W.bears.some(br => !br.dead && Math.abs(br.x - x) < r * 2)) bearSay(Math.random() < 0.2 ? 'cubs' : 'scared', x); for (const br of W.bears) if (!br.dead && !br.frozen && Math.abs(br.x - x) < r) { br.flee = T.bears.fleeTime; br.dir = br.x < x ? -1 : 1; br.job = null; } }
@@ -1739,9 +1767,9 @@ const Mayor = {
     G.honey -= K.cost[t]; const b = orderBuild(t, this.menuX); Snd.play('buy'); if (b) popText(b.x, planetTop(b.x) - 20, t === 'hut' ? 'NEW HOME!' : BUILDS[t].name.toUpperCase() + '!', '#ffe14d');
     Hud.dirty = true;
   },
-  aiLives: () => Math.round(T.mayor.ai.lives + lv() * T.mayor.ai.livesPerLv),
+  aiLives: () => Math.max(1, Math.round((T.mayor.ai.lives + lv() * T.mayor.ai.livesPerLv) * diff().aiLives)),
   // the computer saucer gets stronger guns as the stages go by (its own Toy Chest)
-  aiGear() { const k = lv(), extra = Math.max(0, this.aiLives() - T.player.hp); G.tree = { c_streams: Math.min(4, Math.floor(k / 2)), g_might: Math.min(3, Math.floor(k / 3)), g_pierce: Math.min(3, Math.floor(k / 4)), c_bounce: k >= 5 ? 1 : 0, t_beauty: extra }; },
+  aiGear() { const k = lv(), extra = Math.max(0, this.aiLives() - baseHp()); G.tree = { c_streams: Math.min(4, Math.floor(k / 2)), g_might: Math.min(3, Math.floor(k / 3)), g_pierce: Math.min(3, Math.floor(k / 4)), c_bounce: k >= 5 ? 1 : 0, t_beauty: extra }; },
 };
 // the computer saucer: catch falling light, line up under wishes, use the right gun, dodge what's coming
 function aiSteer(p, dt) {
@@ -1767,7 +1795,7 @@ function updateDirector(dt) {
   const S = sec();
   if (W.state === 'play' && !W.noSpawn && W.kills < W.quota) {
     W.spawnT -= dt;
-    if (W.spawnT <= 0 && W.foes.length < T.director.cap + G.lap * T.endless.cap) { spawnGroup(pickW(S.mix)); W.spawnT = Math.max(T.endless.minEvery, S.every * Math.pow(T.endless.every, G.lap)) * rnd(0.7, 1.3); }
+    if (W.spawnT <= 0 && W.foes.length < Math.round((T.director.cap + G.lap * T.endless.cap) * diff().cap)) { spawnGroup(pickW(S.mix)); W.spawnT = Math.max(T.endless.minEvery, S.every * Math.pow(T.endless.every, G.lap)) * diff().spawn * rnd(0.7, 1.3); }
   }
   if (W.state === 'play' && W.kills >= W.quota && !W.foes.some(f => !f.dead && !f.gone)) {
     if (S.boss && !W.bossDone) { W.state = 'bossIntro'; Game.bossIntro(S.boss); }
@@ -2286,6 +2314,7 @@ const Hud = {
     if (W && W.boss) $('bossBar').style.width = Math.max(0, W.boss.hp / W.boss.max * 100) + '%';
     const p = G && G.players[0];
     if (p) { const o = p.orb.gev > 0 ? 'GRUMBLE x2 ' + Math.ceil(p.orb.gev) : p.orb.che > 0 ? 'GIGGLE +2 ' + Math.ceil(p.orb.che) : ''; if (o !== this.lastOrb) { $('orbTxt').textContent = o; $('orbTxt').style.color = p.orb.gev > 0 ? '#ff3d5a' : '#4de8ff'; this.lastOrb = o; } }
+    const hud = $('hud'); hud.classList.toggle('slim', !!(W && W.t > QUIET.hudSlimAfter && !W.boss)); hud.classList.toggle('calm', quiet());
     if (!this.dirty || !G) return; this.dirty = false;
     const hp = (pl, el, tag) => { let h = tag ? '<span class="tag">' + tag + '</span>' : ''; for (let i = 0; i < maxHp(); i++) h += '<img src="' + this.heart + '"' + (i < pl.hp ? '' : ' style="opacity:.22;filter:grayscale(1)"') + '>'; $(el).innerHTML = h; };
     const H = Game.hs;
@@ -2314,7 +2343,7 @@ const Dlg = {
 };
 
 const Game = {
-  scene: 'title', speed: 1, paused: false, titleDoom: 12, dev: { god: false },
+  scene: 'title', speed: 1, paused: false, titleDoom: 12, dev: { god: false, allSys: false },
   init() {
     buildArt(); Planet.init(); Sky.init(); Render.init(); Input.init($('c')); Mayor.init($('c')); Hud.init(); Dlg.init();
     // Coming back from another app: phones can wipe cached images, so redraw every sprite and background cache
@@ -2328,6 +2357,9 @@ const Game = {
     const opt = (id, k, f) => { $(id).checked = save.opts[k]; $(id).onchange = () => { save.opts[k] = $(id).checked; writeSave(); f && f(); }; };
     opt('optSnd', 'snd'); opt('optShake', 'shake'); opt('optDev', 'dev', () => Dev.applyBtn()); opt('optTips', 'tips');
     $('devBtn').onclick = () => Dev.toggle();
+    if (!DIFFS[save.opts.diff]) save.opts.diff = 'cozy';
+    $('diffRow').addEventListener('click', e => { const b = e.target.closest('[data-diff]'); if (!b) return; Snd.init(); Snd.play('blip'); save.opts.diff = b.dataset.diff; writeSave(); this.diffUI(); });
+    this.diffUI();
     Dev.applyBtn();
     this.toTitle();
     let last = performance.now(), acc = 0;
@@ -2343,19 +2375,20 @@ const Game = {
     };
     requestAnimationFrame(loop);
   },
-  screen(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); },
+  screen(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); if (id) { $('hint').style.opacity = 0; Hud.hintT = 0; } },
   go(a) {
     switch (a) {
-      case 'side': this.screen('side'); break;
+      case 'side': if (!save.bearsOpen) { this.go('start'); break; } this.screen('side'); break; // Bears mode opens after stage 2
+      case 'retry': this.retry(); break;
       case 'tipsReset': save.tips = {}; save.opts.tips = true; $('optTips').checked = true; writeSave(); $('tipsMsg').textContent = 'Tutorial reset. Every tip will show again.'; break;
       case 'start': this.hs = null; this.mode2 = null; this.side = null; this.newGame(false); break;
       case 'bears': case 'vsBears': this.hs = null; this.mode2 = null; this.side = a; this.newMayor(a === 'bears'); break;
-      case 'mode2': this.screen('mode2'); break;
+      case 'mode2': this.bearsUI(); this.screen('mode2'); break;
       case 'coop': case 'vs': this.hs = null; this.side = null; this.mode2 = a; this.newGame(true); break;
       case 'start2': this.side = null; this.mode2 = null; this.hs = this.newHs(); this.newGame(false); break;   // 2 Player = one shared planet, swap pilots on every crash
       case 'hsGo': this.hsGo(); break;
-      case 'options': this.optBack = 'title'; this.screen('options'); break;
-      case 'pOptions': this.optBack = 'pause'; this.screen('options'); break;
+      case 'options': this.optBack = 'title'; this.diffUI(); this.screen('options'); break;
+      case 'pOptions': this.optBack = 'pause'; this.diffUI(); this.screen('options'); break;
       case 'back': this.screen(this.optBack || 'title'); break;
       case 'resume': this.pause(false); break;
       case 'quit': this.paused = false; this.toTitle(); break;
@@ -2369,15 +2402,29 @@ const Game = {
   newMayor(ai) { newRun(false); G.mayor = true; G.ai = ai; G.honey = T.mayor.honey; G.arksLeft = T.mayor.arks; G.downed = 0; this.beginSector(0); Hud.hint('YOU ARE THE MAYOR<br>AUTO-LOCK AIMS FOR YOU<br>HIT FIRE! TO SHOOT<br>TAP A + TO BUILD', 3.2); },
   newGame(two) { newRun(two); G.mode = two ? this.mode2 || 'coop' : null; if (G.mode === 'vs') G.vs = [0, 0]; this.beginSector(0); },
   beginSector(i) {
+    try { this.ckpt = { i, G: structuredClone(G), hs: this.hs ? structuredClone(this.hs) : null }; } catch (e) { this.ckpt = null; } // for Retry stage
     startSector(i); this.scene = 'play'; this.screen(null); Hud.show(true); Hud.boss(null); Hud.swap(); Hud.dirty = true;
     const newR = i === 0 || SECTORS[i - 1].region !== SECTORS[i].region;
     document.body.classList.toggle('mayor', !!G.mayor); Mayor.closeMenu();
     if (G.mayor && newR && (i > 0 || G.lap)) G.arksLeft += T.mayor.arksPerRegion;
-    W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint((G.lap && i === 0 ? 'LAP ' + (G.lap + 1) + '<br>' : '') + (newR ? region().name.toUpperCase() + '<br>' : '') + 'SECTOR ' + (lv() + 1) + '<br>' + SECTORS[i].name.toUpperCase(), 2.8);
+    W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint((G.lap && i === 0 ? 'LAP ' + (G.lap + 1) + '<br>' : '') + (newR ? region().name.toUpperCase() + '<br>' : '') + 'SECTOR ' + (lv() + 1) + '<br>' + SECTORS[i].name.toUpperCase() + this.unlockTxt(i), this.unlockTxt(i) ? 4.2 : 2.8);
     Dlg.start(G.lap && i === 0 ? 'lap' : 's' + i);
     if (this.hs && G.players[0].down) this.hsSwitch(); // the saucer crashed as the last sector ended: hand over now
     if (i === 0 && !G.lap) Tips.show(G.mayor ? 'mGoal' : 'move', null, VH * 0.62);
   },
+  unlockTxt(i) { if (!G || G.mayor || G.lap || diff().all || Game.dev.allSys) return ''; const k = Object.keys(UNLOCKS).find(k => UNLOCKS[k] === i); return k ? '<br><br><span style="color:#ff5ca8">' + UNLOCK_TXT[k] + '</span>' : ''; },
+  retry() {
+    const c = this.ckpt; if (!c) return this.go('again');
+    G = structuredClone(c.G); this.hs = c.hs ? structuredClone(c.hs) : null; Planet.cv = null;
+    for (const p of G.players) { p.down = false; if (!G.ai) p.hp = maxHp(); }
+    if (this.hs) this.hs.hp = this.hs.hp.map(() => maxHp());
+    this.beginSector(c.i);
+  },
+  diffUI() {
+    $('diffRow').innerHTML = DIFF_IDS.map(k => '<button class="dbtn ' + (save.opts.diff === k ? 'on' : '') + '" data-diff="' + k + '">' + DIFFS[k].name + '</button>').join('');
+    $('diffMsg').textContent = DIFFS[save.opts.diff].desc + (G ? ' (Starts with your next run.)' : '');
+  },
+  bearsUI() { const o = !!save.bearsOpen; $('vsBearsBtn').disabled = !o; $('vsBearsTxt').textContent = o ? 'One flies (keys or controller), one is the Mayor (touch or mouse).' : '🔒 Clear stage ' + BEARS_UNLOCK + ' as the saucer to unlock.'; },
   bossIntro(type) { Boss.spawn(type); Dlg.start(type); },
   pause(on) { if (this.scene !== 'play') return; this.paused = on; this.screen(on ? 'pause' : null); },
   update(dt) {
@@ -2412,6 +2459,7 @@ const Game = {
     Input.endFrame();
   },
   sectorDone() {
+    if (!G.mayor && !save.bearsOpen && G.sector + 1 + G.lap * SECTORS.length >= BEARS_UNLOCK) { save.bearsOpen = true; writeSave(); this.bearsNew = true; }
     if (G.ai) { this.launch(); return; } // the computer saucer skips the Toy Chest
     this.openTree();
   },
@@ -2426,8 +2474,8 @@ const Game = {
     $('over').innerHTML = `<h2>${won ? 'Snugglebury is quiet' : 'Saucer down'}</h2>
       <div class="small" style="font-size:14px;color:#fff">Body count: <b style="color:#ff5ca8">${tk}</b><br>Buildings wrecked: ${G.wrecked}<br>Glow caught: ${G.freed}<br>Wishes popped: ${G.killsTotal}<br>Reached: ${lv() + 1}. ${sec().name}${G.lap ? ' (lap ' + (G.lap + 1) + ')' : ''}</div>
       <h2 style="color:#4de8ff;font-size:20px">${rank}</h2>
-      <div class="small">Best body count: ${Math.max(best, tk)}</div>
-      <button class="mb go" data-go="again">Again</button><button class="mb alt" data-go="title">Title</button>`;
+      <div class="small">Best body count: ${Math.max(best, tk)} · ${diff().name}</div>
+      ${this.ckpt && !won ? '<button class="mb go" data-go="retry">Retry stage</button><button class="mb alt" data-go="again">Start over</button>' : '<button class="mb go" data-go="again">Again</button>'}<button class="mb alt" data-go="title">Title</button>`;
     this.screen('over'); Snd.play(won ? 'win' : 'hurt');
   },
   mayorResults() {
@@ -2435,13 +2483,13 @@ const Game = {
     const sub = G.ai ? 'You held on until sector ' + (lv() + 1) : bearsWin ? 'The saucer is out of ships' : 'The town is empty and no Ark is left';
     $('over').innerHTML = `<h2>${title}</h2><div class="small">${sub}</div>
       <div class="small" style="font-size:14px;color:#fff">Reached: ${lv() + 1}. ${sec().name}${G.lap ? ' (lap ' + (G.lap + 1) + ')' : ''}<br>${G.ai ? 'Saucers driven off: <b style="color:#ffe14d">' + G.downed + '</b><br>' : ''}Bears lost: <b style="color:#ff5ca8">${G.body}</b><br>Buildings wrecked: ${G.wrecked}</div>
-      <button class="mb go" data-go="again">Again</button><button class="mb alt" data-go="title">Title</button>`;
+      ${this.ckpt ? '<button class="mb go" data-go="retry">Retry stage</button><button class="mb alt" data-go="again">Start over</button>' : '<button class="mb go" data-go="again">Again</button>'}<button class="mb alt" data-go="title">Title</button>`;
     this.screen('over'); Snd.play(bearsWin && !G.ai ? 'win' : 'hurt');
   },
   // ---------------- 2 Player: one planet, take turns flying ----------------
   // Both players share the same planet, sector, shop and glow. Each time the saucer blows up, the other player takes over.
   // Each player keeps their own saucers and their own body count. Most bodies wins.
-  newHs() { return { turn: 1, hp: [T.player.hp, T.player.hp], body: [0, 0] }; },
+  newHs() { const h = Math.max(1, T.player.hp + (DIFFS[save.opts.diff] || DIFFS.normal).hp); return { turn: 1, hp: [h, h], body: [0, 0] }; },
   respawn(p) {
     p.down = false; p.iT = T.player.respawnShield; for (const b of W.eb) b.dead = true;
     Hud.dirty = true;
@@ -2468,7 +2516,7 @@ const Game = {
     const H = this.hs || { body: G.vs }, [a, b] = H.body, w = a === b ? 0 : a > b ? 1 : 2;
     const card = n => { const r = H.body[n - 1], rank = RANKS.filter(k => r >= k[0]).pop()[1]; return `<div class="small" style="font-size:13px;color:#fff;min-width:140px"><b style="color:${n === 1 ? '#4de8ff' : '#ffe14d'};font-family:SilkB">PLAYER ${n}</b><br>Body count <b style="color:#ff5ca8">${r}</b><br>${rank}</div>`; };
     $('over').innerHTML = `<h2>${w ? 'Player ' + w + ' wins!' : 'A tie!'}</h2><div class="small">${won ? 'Snugglebury is quiet' : 'Both saucers down'} · reached sector ${lv() + 1}</div><div class="row">${card(1)}${card(2)}</div>
-      <button class="mb go" data-go="again">Again</button><button class="mb alt" data-go="title">Title</button>`;
+      ${this.ckpt && !won ? '<button class="mb go" data-go="retry">Retry stage</button><button class="mb alt" data-go="again">Start over</button>' : '<button class="mb go" data-go="again">Again</button>'}<button class="mb alt" data-go="title">Title</button>`;
     this.screen('over'); Snd.play(won ? 'win' : 'hurt');
   },
   // ---------------- The Tree (between sectors) ----------------
@@ -2488,7 +2536,8 @@ const Game = {
     const tab = (col, cls, name) => `<button class="tab ${cls} ${this.treeTab === col ? 'sel' : ''}" data-tab="${col}">${name}${ready(col) ? '<i>' + ready(col) + '</i>' : ''}</button>`;
     const sel = col => this.treeTab === col ? 'sel' : '';
     const shopTip = save.opts.tips && !save.tips.shop ? '<div class="small" style="color:#ffe14d">Spend glow ✦ on the bright cards. They power up your guns.</div>' : ''; if (shopTip) { save.tips.shop = 1; writeSave(); }
-    $('tree').innerHTML = `<h2>The Toy Chest</h2>${shopTip}<div class="wal">${G.sparks} ✦ glow &nbsp; <span style="color:#ff5ca8">Body count ${G.body}</span></div>
+    const bearsNew = this.bearsNew ? '<div class="small" style="color:#ffa3d1;font-size:13px">🐻 NEW! You can now play as the Bears. Start ▸ Play as.</div>' : '';
+    $('tree').innerHTML = `<h2>The Toy Chest</h2>${bearsNew}${shopTip}<div class="wal">${G.sparks} ✦ glow &nbsp; <span style="color:#ff5ca8">Body count ${G.body}</span></div>
       ${tifOpen ? '' : '<div class="small tifHint" style="margin-top:-4px">Hush opens with ' + HUSH_NEEDS + ' levels in each side</div>'}
       <div class="tabs">${tab('grumble', 'gev', 'GRUMBLE')}${tab('hush', 'tif', tifOpen ? 'HUSH' : 'HUSH 🔒')}${tab('giggle', 'che', 'GIGGLE')}</div>
       <div class="cols">
@@ -2509,7 +2558,7 @@ const Game = {
   },
   hsBoost() { const H = this.hs; if (!H) return; const o = 2 - H.turn; if (H.hp[o] > 0) H.hp[o] = Math.min(maxHp(), H.hp[o] + 1); H.hp[H.turn - 1] = G.players[0].hp; },
   repair() { if (G.sparks < T.shop.repairCost) return; G.sparks -= T.shop.repairCost; for (const p of G.players) p.hp = Math.min(maxHp(), p.hp + 1); this.hsBoost(); Snd.play('buy'); this.drawTree(); },
-  launch() { const n = G.sector + 1; if (n >= SECTORS.length) G.lap++; this.beginSector(n % SECTORS.length); },
+  launch() { this.bearsNew = false; const n = G.sector + 1; if (n >= SECTORS.length) G.lap++; this.beginSector(n % SECTORS.length); },
 };
 
 // =====================================================================
@@ -2532,6 +2581,8 @@ const Dev = {
     h += '<br>Drop light: ' + Object.keys(STRIKES).map(k => '<button data-strike="' + k + '">' + STRIKES[k].name + '</button>').join('');
     h += '<br><button data-boss="wingeye">Boss: Gran-Gran Fuzz</button><button data-boss="klawz">Boss: Jangles in the Box</button><button data-boss="leviathan">Boss: The Forever Scarf</button><button data-boss="mallow">Boss: Mama Mallow</button><br><button data-boss="bigBetty">Mini: Big Bat Betty</button><button data-boss="flakeDuchess">Mini: Flake Duchess</button><button data-boss="motherMoth">Mini: Mother Moth</button><button data-boss="kingGumdrop">Mini: King Gumdrop</button><br><button data-a="boss50">Boss to 50%</button><button data-a="kill">Kill all</button><button data-a="bul">Clear bullets</button><button data-a="sparks">Shower of glow</button>';
     h += '<h4>WORLD</h4><button data-a="nospawn" class="' + (W && W.noSpawn ? 'on' : '') + '">Stop spawns</button>';
+    h += '<button data-a="allSys" class="' + (Game.dev.allSys ? 'on' : '') + '">All systems on (skip teaching)</button><button data-a="bearsOpen" class="' + (save.bearsOpen ? 'on' : '') + '">Bears mode unlocked</button><button data-a="retry">Retry stage</button>';
+    h += '<br>Difficulty (next run): ' + DIFF_IDS.map(k => '<button data-diff="' + k + '" class="' + (save.opts.diff === k ? 'on' : '') + '">' + DIFFS[k].name + '</button>').join('') + (G ? ' · this run: ' + diff().name : '');
     for (const k of ['batSpread', 'jellyHard', 'huskSpit', 'miniShoot', 'cannonSpread', 'lollyTwin']) h += '<button data-trick="' + k + '" class="' + (G && sec().tricks.includes(k) ? 'on' : '') + '">' + k + '</button>';
     h += '<br>Speed: ' + [0.25, 0.5, 1, 2].map(s => '<button data-speed="' + s + '" class="' + (Game.speed === s ? 'on' : '') + '">' + s + 'x</button>').join('');
     h += '<h4>TUNING (T)</h4><input id="devPath" placeholder="giggle.rate"> <input id="devVal" placeholder="value"> <button data-a="set">Set</button><button data-a="get">Show</button><br><button data-a="copy">Copy all tuning as JSON</button><div id="devOut" class="st"></div>';
@@ -2547,6 +2598,7 @@ const Dev = {
     if (d.boss) { this.ensure(); W.foes = []; W.eb = []; W.state = 'play'; Boss.spawn(d.boss); }
     if (d.trick) { this.ensure(); const tr = sec().tricks, i = tr.indexOf(d.trick); i >= 0 ? tr.splice(i, 1) : tr.push(d.trick); }
     if (d.speed) Game.speed = +d.speed;
+    if (d.diff) { save.opts.diff = d.diff; writeSave(); Game.diffUI(); }
     if (d.rocket) { this.ensure(); launchRocket(fieldX(), planetTop(F.x0 + F.w / 2) - 10, 3, d.rocket === 'mega'); }
     if (d.bear) { this.ensure(); spawnBear(fieldX(), d.bear); }
     if (d.build) { this.ensure(); if (d.build === 'hut') orderBuild('hut'); else { const b = placeBuild(d.build, fieldX(), true); b.fireT = d.build === 'rocket' ? BUILDS.rocket.countdown : 1; } }
@@ -2583,6 +2635,9 @@ const Dev = {
       case 'aiHit': if (G && W) { const q = alive()[0]; if (q) { q.iT = 0; const g = Game.dev.god; Game.dev.god = false; hurtPlayer(q); Game.dev.god = g; } } break;
       case 'volley': if (G && G.mayor && W) Mayor.volley(true); break;
       case 'armor': if (W) for (const b of W.builds) { b.armorMax = Math.min(T.defense.maxArmor, b.armorMax + 1); b.armor = b.armorMax; } break;
+      case 'allSys': Game.dev.allSys = !Game.dev.allSys; break;
+      case 'bearsOpen': save.bearsOpen = !save.bearsOpen; writeSave(); Game.bearsUI(); break;
+      case 'retry': if (Game.ckpt) Game.retry(); break;
       case 'lapUp': if (!G) newRun(false); G.lap++; Hud.dirty = true; break;
       case 'lapDown': if (G) { G.lap = Math.max(0, G.lap - 1); Hud.dirty = true; } break;
       case 'kill': if (W) for (const f of W.foes.slice()) if (!f.dead) killFoe(f, ''); break;
