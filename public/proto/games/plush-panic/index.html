@@ -51,6 +51,9 @@ body.mayor #swapBtn,body.mayor #sparkTxt{display:none}
 #mayMenu button:disabled{opacity:.4}
 #mayMenu b{color:#ffe14d}
 #mayMenu .t{width:100%;font-size:10px;color:#ffa3d1;text-align:center}
+#coach{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px);display:none;font-family:'SilkB',monospace;font-size:11px;color:#ffe14d;text-align:center;text-shadow:2px 2px 0 #160d26,-1px -1px 0 #160d26;width:min(92vw,360px);pointer-events:none;line-height:1.3}
+body.mayor #coach{display:block}
+#mayMenu button.rec{border-color:#ffe14d;background:#6a2bb5}
 /* menus */
 .scr{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;z-index:5}
 .scr.on{display:flex}
@@ -124,6 +127,7 @@ h2{font-family:'SilkB',monospace;font-size:26px;color:#ffe14d;text-shadow:3px 3p
   <div id="bossWrap"><span id="bossName"></span><div id="bossBarO"><div id="bossBar"></div></div></div>
   <div id="orbTxt"></div>
   <button class="rb" id="pauseBtn">II</button>
+  <div id="coach"></div>
   <div id="mayBar"><button data-ord="beacon">BEACON<i></i></button><button data-ord="rally">RALLY<i></i></button><button data-ord="shelter">SHELTER<i></i></button><button data-ord="launch">LAUNCH<br>ALL<i></i></button></div>
   <button class="rb" id="swapBtn"><canvas class="ico" id="swapIco" width="17" height="17"></canvas><b id="swapLbl">GIGGLE</b></button>
 </div>
@@ -209,7 +213,7 @@ const T = {
   mayor: {   // playing as the bears
     honey: 40, perHome: 0.3, supplyHoney: 15, hitHoney: 6, downHoney: 25, arks: 2, arksPerRegion: 1,
     cost: { hut: 10, hugger: 15, trampoline: 15, fort: 20, bubbler: 15, lolly: 20, rocket: 25, catapult: 25, rainbow: 30, mecha: 60, reinforce: 15 },
-    volleyCool: 2.4, groundTap: 26,
+    volleyCool: 2.4, groundTap: 26, assistR: 20, shotSpeed: 62, quietVolley: 4, coachEvery: 0.25, sparksWarn: 4, bearsLow: 5,
     orders: { beacon: { cd: 12 }, rally: { cd: 20, time: 6, mul: 2.5 }, shelter: { cd: 18, time: 4 }, launch: { cd: 16 } },
     ai: { lives: 3, livesPerLv: 0.5, speed: 0.7, speedPerLv: 0.025, dodgeR: 20, dodgePerLv: 1.2, dodge: 1.6, greed: 60, swapEvery: 1.2 },  // the computer saucer in a solo bear run
   },
@@ -253,6 +257,19 @@ const BUILDS = {
   catapult:{ name: 'Cuddle Catapult',hp: 8,  every: [3.6, 4.8], grav: 120, shards: 7 },     // a bear launches itself at you (WEEEE... SPLAT); with no bear nearby it lobs a stuffed teddy that bursts at your height
   trampoline:{ name: 'Trampoline',   hp: 6,  every: [2.6, 3.6], grav: 110 },                // flings a bear at you; if it falls back down it lands safe
   mecha:   { name: 'MECHA-HUGGS',    hp: 34, every: [2.0, 2.6], speed: 9, stomp: 3.2, buildMul: 0.35, crew: 5 }, // a giant robot bear that walks, fires eye lasers and stomps (squishing its own bears)
+};
+// On-screen coach for Mayor mode: first line whose check passes is shown (checks live in Mayor.coach).
+const COACH = {
+  noHoney:   'SAVE UP HONEY... HOMES MAKE IT, SUPPLY SHIPS BRING LOTS',
+  build:     'TAP A GLOWING + ON THE GROUND TO BUILD A {w}',
+  building:  'YOUR BEARS ARE BUILDING IT... RALLY (2) BUILDS FASTER',
+  fire:      '{n} READY! DRAG IN THE SKY TO AIM, LET GO TO FIRE',
+  aim:       'AIM AT THE PINK TARGET. IT LEADS THE SAUCER',
+  light:     'LIGHT IS FALLING ON US! SHELTER (3) HIDES THE BEARS',
+  rich:      '{h} HONEY! TAP A + TO BUILD MORE CANNONS',
+  lowBears:  'ONLY {b} BEARS LEFT! BUILD A COZY HOME',
+  reload:    'RELOADING... WATCH THE GREEN LIGHTS',
+  supplies:  'BEACON (1) CALLS A SUPPLY SHIP FULL OF HONEY',
 };
 const WEAPONS = ['hugger', 'lolly', 'rainbow', 'rocket', 'bubbler', 'catapult', 'trampoline', 'mecha']; // what a volley fires
 const BUILD_IDS = ['hut', 'hugger', 'lolly', 'rainbow', 'fort', 'rocket', 'bubbler', 'catapult', 'trampoline', 'mecha'];
@@ -1538,11 +1555,11 @@ const Mayor = {
     const on = () => G && G.mayor && W && Game.scene === 'play' && !Game.paused;
     canvas.addEventListener('pointerdown', e => {
       if (!on()) return; const q = pos(e); this.closeMenu();
-      if (q.y > planetTop(q.x) - T.mayor.groundTap) { this.openMenu(q.x, e.clientX, e.clientY); return; }
+      if (q.y > planetTop(q.x) - T.mayor.groundTap) { const near = W.builds.find(b => !b.dead && Math.abs(b.x - q.x) < 9), pl = near ? null : this.nearPlot(q.x); this.openMenu(pl != null ? pl : q.x, (pl != null ? pl : q.x) * innerWidth / VW, e.clientY); return; }
       W.may.aim = { x: clamp(q.x, F.x0 + 4, F.x0 + F.w - 4), y: q.y }; W.may.drag = e.pointerId;
     });
     canvas.addEventListener('pointermove', e => { if (!on() || W.may.drag !== e.pointerId) return; const q = pos(e); W.may.aim = { x: clamp(q.x, F.x0 + 4, F.x0 + F.w - 4), y: Math.min(q.y, planetTop(q.x) - 10) }; });
-    const up = e => { if (!on() || W.may.drag !== e.pointerId) return; W.may.drag = null; this.volley(false); };
+    const up = e => { if (!on() || W.may.drag !== e.pointerId) return; W.may.drag = null; this.assist(); this.volley(false); };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     $('mayBar').addEventListener('click', e => { const b = e.target.closest('[data-ord]'); if (b) this.order(b.dataset.ord); });
     $('mayMenu').addEventListener('click', e => { const b = e.target.closest('[data-mb]'); if (b && !b.disabled) this.pick(b.dataset.mb); });
@@ -1551,10 +1568,41 @@ const Mayor = {
   update(dt) {
     const M = W.may, K = T.mayor;
     for (const k in M.cd) M.cd[k] = Math.max(0, M.cd[k] - dt);
+    const P = alive()[0]; if (P && dt > 0) { if (M.px != null) { M.vx = lerp(M.vx || 0, (P.x - M.px) / dt, 0.15); M.vy = lerp(M.vy || 0, (P.y - M.py) / dt, 0.15); } M.px = P.x; M.py = P.y; } else M.px = null;
+    this.coach(dt);
     M.rallyT = Math.max(0, M.rallyT - dt); M.shelterT = Math.max(0, M.shelterT - dt); M.pulse = Math.max(0, M.pulse - dt);
     if (W.state === 'play' || W.state === 'boss') G.honey += dt * K.perHome * W.builds.filter(b => b.type === 'hut' && b.state === 'live' && !b.dead).length;
     for (const [n, k] of [['Digit1', 'beacon'], ['Digit2', 'rally'], ['Digit3', 'shelter'], ['Digit4', 'launch']]) if (Input.hit(n)) this.order(k);
     M.barT -= dt; if (M.barT <= 0) { M.barT = 0.1; for (const el of $('mayBar').children) { const c = M.cd[el.dataset.ord]; el.classList.toggle('cd', c > 0); el.querySelector('i').textContent = c > 0 ? Math.ceil(c) : ''; } Hud.dirty = true; }
+  },
+  // build spots: evenly spaced along the ground, minus anything already standing there
+  plots() { const g = T.builds.minGap, n = Math.max(1, Math.floor((F.w - 16) / g)), out = []; for (let i = 0; i < n; i++) { const x = F.x0 + 8 + (F.w - 16) * (i + 0.5) / n; if (!W.builds.some(b => !b.dead && Math.abs(b.x - x) < g * 0.85)) out.push(x); } return out; },
+  nearPlot(x) { let best = null, bd = 1e9; for (const p of this.plots()) { const d = Math.abs(p - x); if (d < bd) { bd = d; best = p; } } return best; },
+  cheapest() { const S = sec(), c = T.mayor.cost; let best = null; for (const t of WEAPONS) if (S.builds && S.builds[t] && (!best || c[t] < c[best])) best = t; return best || 'hugger'; },
+  // where shots should go: the saucer, moved ahead by how far it travels while the hearts fly up
+  lead() {
+    const P = alive()[0]; if (!P) return null; const M = W.may, wb = this.ready(); const bx = wb.length ? wb.reduce((s, b) => s + b.x, 0) / wb.length : P.x;
+    const t = Math.hypot(P.x - bx, planetTop(bx) - P.y) / T.mayor.shotSpeed;
+    return { x: clamp(P.x + (M.vx || 0) * t, F.x0 + 6, F.x0 + F.w - 6), y: clamp(P.y + (M.vy || 0) * t, 20, planetTop(P.x) - 12) };
+  },
+  assist() { const M = W.may, L = this.lead(), P = alive()[0]; if (!M.aim || !L) return; const R = T.mayor.assistR; if (Math.hypot(M.aim.x - L.x, M.aim.y - L.y) < R || Math.hypot(M.aim.x - P.x, M.aim.y - P.y) < R) { M.aim = { x: L.x, y: L.y }; popText(L.x, L.y + 14, 'LOCKED ON!', '#ff5ca8'); } },
+  coach(dt) {
+    const M = W.may, K = T.mayor; M.coachT = (M.coachT || 0) - dt; if (M.coachT > 0) return; M.coachT = K.coachEvery;
+    let line = '', arrow = null; const fill = (s, o) => s.replace(/\{(\w)\}/g, (_, k) => o[k]);
+    if (W.state === 'play' || W.state === 'boss') {
+      const ws = W.builds.filter(b => !b.dead && WEAPONS.includes(b.type)), live = ws.filter(b => b.state === 'live'), rdy = live.filter(b => !b.armed && b.cool <= 0 && !(b.frozen > 0)), w = this.cheapest(), cost = K.cost[w], P = alive()[0];
+      const fall = P ? W.sparks.filter(s => s.kind === 'spark' && s.state === 'fly').length : 0, sinceV = W.t - (M.lastV || -99), plot = this.nearPlot(F.x0 + F.w / 2);
+      if (!ws.length && G.honey < cost) { line = COACH.noHoney; if (M.cd.beacon <= 0) line = COACH.supplies; }
+      else if (!ws.length) { line = fill(COACH.build, { w: BUILDS[w].name.toUpperCase() }); if (plot != null) arrow = { x: plot, y: planetTop(plot) - 16 }; }
+      else if (!live.length) line = COACH.building;
+      else if (rdy.length && sinceV > K.quietVolley) { line = fill(COACH.fire, { n: rdy.length }); const L = this.lead(); if (L) arrow = { x: L.x, y: L.y - 16 }; }
+      else if (fall >= K.sparksWarn && M.cd.shelter <= 0) line = COACH.light;
+      else if (W.bears.length <= K.bearsLow && G.honey >= K.cost.hut) line = fill(COACH.lowBears, { b: W.bears.length });
+      else if (G.honey >= cost * 2 && plot != null) { line = fill(COACH.rich, { h: Math.floor(G.honey) }); arrow = { x: plot, y: planetTop(plot) - 16 }; }
+      else if (rdy.length) line = COACH.aim;
+      else line = COACH.reload;
+    }
+    M.arrow = arrow; if (line !== M.coachLine) { M.coachLine = line; $('coach').textContent = line; }
   },
   ready: () => W.builds.filter(b => !b.dead && b.state === 'live' && WEAPONS.includes(b.type)),
   // every ready building fires at the crosshair after a short wind-up (all: ignore reload, for Launch All)
@@ -1567,7 +1615,7 @@ const Mayor = {
       b.fireT = b.type === 'rocket' ? (all ? 0.6 : rocketCountdown()) : b.type === 'rainbow' ? D.charge + rnd(0, 0.15) : T.windup + rnd(0, 0.15);
       if (b.type === 'rainbow') b.phase = 'idle';
     }
-    if (n) { M.pulse = T.windup; Snd.play('warn'); popText(M.aim.x, M.aim.y - 12, (all ? 'LAUNCH ALL x' : 'VOLLEY x') + n, '#ffe14d'); }
+    if (n) { M.lastV = W.t; M.pulse = T.windup; Snd.play('warn'); popText(M.aim.x, M.aim.y - 12, (all ? 'LAUNCH ALL x' : 'VOLLEY x') + n, '#ffe14d'); }
     else popText(M.aim.x, M.aim.y - 12, this.ready().length ? 'RELOADING...' : 'BUILD SOMETHING!', '#c8d6ff');
   },
   order(k) {
@@ -1598,12 +1646,13 @@ const Mayor = {
     const types = ['hut', ...BUILD_IDS.filter(t => t !== 'hut' && S.builds && S.builds[t])];
     let h = '<div class="t">🍯 ' + Math.floor(G.honey) + (crowd && !near ? ' · too close to build' : '') + '</div>';
     if (near) h += `<button data-mb="reinforce" ${G.honey >= K.cost.reinforce && near.armorMax < T.defense.maxArmor ? '' : 'disabled'}>Reinforce ${BUILDS[near.type].name} <b>${K.cost.reinforce}</b></button>`;
-    else for (const t of types) h += `<button data-mb="${t}" ${!crowd && G.honey >= K.cost[t] ? '' : 'disabled'}>${BUILDS[t].name} <b>${K.cost[t]}</b></button>`;
+    else { const rec = !W.builds.some(b => !b.dead && WEAPONS.includes(b.type)) ? this.cheapest() : W.bears.length <= K.bearsLow ? 'hut' : null; for (const t of types) h += `<button data-mb="${t}" class="${t === rec ? 'rec' : ''}" ${!crowd && G.honey >= K.cost[t] ? '' : 'disabled'}>${t === rec ? '★ ' : ''}${BUILDS[t].name} <b>${K.cost[t]}</b></button>`; }
     h += '<button data-mb="close">✕</button>';
+    W.may.sel = near ? null : x;
     const m = $('mayMenu'); m.innerHTML = h; m.style.display = 'flex'; m.style.left = clamp(cx, 115, innerWidth - 115) + 'px'; m.style.top = Math.max(150, cy - 8) + 'px';
     this.menuX = x; this.menuB = near;
   },
-  closeMenu() { $('mayMenu').style.display = 'none'; },
+  closeMenu() { $('mayMenu').style.display = 'none'; if (W && W.may) W.may.sel = null; },
   pick(t) {
     const K = T.mayor; this.closeMenu(); if (t === 'close') return;
     if (t === 'reinforce') { const b = this.menuB; if (!b || b.dead || G.honey < K.cost.reinforce) return; G.honey -= K.cost.reinforce; b.armorMax = Math.min(T.defense.maxArmor, b.armorMax + 1); b.armor = b.armorMax; popText(b.x, planetTop(b.x) - 20, 'REINFORCED!', '#9fd8ff'); Snd.play('buy'); return; }
@@ -1909,7 +1958,17 @@ const Render = {
     for (const f of W.foes) if (f.warn && !f.dead) this.bang(c, f.x, f.y - f.r - 8, t);
   },
   mayor(c, t) {
-    const M = W.may;
+    const M = W.may, rich = G.honey >= T.mayor.cost[Mayor.cheapest()], live = W.state === 'play' || W.state === 'boss';
+    if (live) for (const px of Mayor.plots()) { // build spots: a dashed pad on the ground and a bobbing +
+      const x = Math.round(px), gy = Math.round(planetTop(px)), sel = M.sel != null && Math.abs(M.sel - px) < 1, on = rich || sel, bob = Math.round(Math.sin(t * 4 + px) * 1.5);
+      c.globalAlpha = sel ? 1 : on ? 0.55 + 0.35 * Math.sin(t * 5 + px * 0.1) : 0.3;
+      for (let i = -6; i <= 6; i += 2) { c.fillStyle = OUTLINE; c.fillRect(x + i, gy - 1, 2, 2); c.fillStyle = sel ? '#ffe14d' : on ? '#ffa3d1' : '#c8c0d8'; c.fillRect(x + i, gy - 1, 1, 1); }
+      const py = gy - 10 + bob; c.fillStyle = OUTLINE; c.fillRect(x - 3, py - 1, 7, 3); c.fillRect(x - 1, py - 3, 3, 7); c.fillStyle = sel ? '#ffe14d' : on ? '#8ff0c0' : '#c8c0d8'; c.fillRect(x - 2, py, 5, 1); c.fillRect(x, py - 2, 1, 5);
+      c.globalAlpha = 1;
+    }
+    const L = live && Mayor.ready().some(b => !b.armed && b.cool <= 0) ? Mayor.lead() : null;
+    if (L) { const x = Math.round(L.x), y = Math.round(L.y), r = 5 + Math.round(Math.sin(t * 6)); c.globalAlpha = 0.75; for (let i = 0; i < 12; i++) if (i % 2 === 0) { const a = i / 12 * 6.283 + t; c.fillStyle = '#ff5ca8'; c.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1); } c.fillStyle = '#ff5ca8'; c.fillRect(x, y, 1, 1); c.globalAlpha = 1; this.text(c, 'AIM', x, y + r + 6, '#ff5ca8'); }
+    if (M.arrow) { const x = Math.round(M.arrow.x), y = Math.round(M.arrow.y - 6 + Math.abs(Math.sin(t * 5)) * -4); c.fillStyle = OUTLINE; c.fillRect(x - 4, y - 1, 9, 4); c.fillRect(x - 3, y + 3, 7, 2); c.fillRect(x - 2, y + 5, 5, 2); c.fillRect(x - 1, y - 5, 3, 5); c.fillStyle = '#ffe14d'; c.fillRect(x - 3, y, 7, 2); c.fillRect(x - 2, y + 2, 5, 2); c.fillRect(x - 1, y + 4, 3, 2); c.fillRect(x, y - 4, 1, 5); }
     for (const b of W.builds) if (!b.dead && b.state === 'live' && WEAPONS.includes(b.type)) { const S = sprOf(b), x = Math.round(b.x), y = Math.round(planetTop(b.x) - S.h - 5); c.fillStyle = OUTLINE; c.fillRect(x - 2, y - 1, 5, 3); c.fillStyle = b.armed ? '#ff3d5a' : b.cool > 0 ? '#5a4a7a' : '#4dff7a'; c.fillRect(x - 1, y, 3, 1); }
     if (!M.aim) return;
     const x = Math.round(M.aim.x), y = Math.round(M.aim.y), hot = M.pulse > 0, col = hot ? (((t * 16) | 0) % 2 ? '#ff3d5a' : '#ffffff') : '#ffe14d', r = hot ? 7 + Math.round(M.pulse * 6) : 7;
