@@ -213,7 +213,7 @@ const T = {
   weak: { mul: 1, resist: 0.4 },   // damage x mul with the gun that works on a foe, x resist with the other gun
   moon: { maxR: 38, orbit: 13 },
   spark: { fallSpeed: 26, life: 10, flyTime: 0.55, seekR: 70 },  // seekR: caught light dives at the nearest bear or building within this many pixels of your saucer
-  light: { killR: 8, buildDmg: 1, scareR: 34 },                  // what a light strike does when it lands
+  light: { killR: 8, buildDmg: 1, scareR: 34, buildMul: 0.7, homeMul: 0.6, dmgAt: 0.5 },  // buildMul: light damage to buildings, homeMul: extra cut for Cozy Homes; below dmgAt of its hp a building shows its broken look                  // what a light strike does when it lands
   planet: { surfaceFrac: 0.19, bloomU: 7, bloomV: 11, bloomTime: 0.5, fullDoom: 700, hatch: 4 },  // fullDoom: body count at which the whole planet is scorched; hatch: cubs from a landed pod
   bears: { start: 10, perSector: 3, cap: 28, speed: [6, 14], fleeSpeed: 42, fleeTime: 1.4, jobSpeed: 1.6 },
   homes: { first: 2.5, every: [6, 9], maxBase: 2, perSector: 1 },  // home-building runs on its own timer
@@ -297,7 +297,6 @@ const TIPS = {
   time: 2.6, rings: 3, ringR: 14,
   move:     { word: 'DRAG' },
   hitbox:   { r: 6 },
-  light:    { word: 'CATCH!' },
   tough:    { word: 'SWAP!', pulse: 'swapBtn' },
   bang:     {},
   weee:     { word: 'SHOOT!' },
@@ -338,7 +337,6 @@ const Tips = {
     const P = alive()[0];
     if (!G.mayor && P) {
       const e = W.eb.find(e => (e.x - P.x) ** 2 + (e.y - P.y) ** 2 < 256); if (e && this.show('hitbox', null, null, { tgt: P })) return;
-      const sp = W.sparks.find(s => s.kind === 'spark' && s.state === 'free'); if (sp && this.show('light', null, null, { tgt: sp })) return;
       const bw = W.builds.find(b => b.warn && !b.dead); if (bw && this.show('bang', bw.x, planetTop(bw.x) - 8)) return;
       const w = W.eb.find(e => e.weee); if (w && this.show('weee', null, null, { tgt: w })) return;
       const cf = W.foes.find(f => f.cargo && f.y > 20); if (cf && this.show('cargo', null, null, { tgt: cf })) return;
@@ -407,8 +405,8 @@ const REGIONS = {
 // Sectors in order. mix = chance weights for each wish group. builds = what the bears build. huts = homes at the start. boss = mini boss or boss at the end.
 const SECTORS = [
   { region: 'cosmos', name: 'Lullaby Orbit',    quota: 26, every: 2.6, mix: { eyebat: 5, swarm: 3, column: 2, husk: 2 },                          builds: { hugger: 2, fort: 1, trampoline: 1 }, huts: 3, sky: ['#120a2a', '#3a1450'], neb: '#ff5ce1', tricks: [] },
-  { region: 'cosmos', name: 'The Pillow Belt',  quota: 32, every: 2.4, mix: { eyebat: 4, swarm: 3, column: 2, husk: 3, jelly: 2 },                 builds: { hugger: 3, lolly: 1, fort: 1, trampoline: 1, bubbler: 1, rocket: 1 }, huts: 3, sky: ['#0a1430', '#24406a'], neb: '#9fd8ff', tricks: ['batSpread'], boss: 'bigBetty' },
-  { region: 'cosmos', name: 'Bubblegum Nebula', quota: 36, every: 2.3, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 2 },    builds: { hugger: 2, lolly: 2, rocket: 2, fort: 1, bubbler: 1, catapult: 2 }, huts: 4, sky: ['#2a0626', '#5a1048'], neb: '#ff9ad5', tricks: ['batSpread', 'cannonSpread'], boss: 'wingeye' },
+  { region: 'cosmos', name: 'The Pillow Belt',  quota: 32, every: 2.4, mix: { eyebat: 4, swarm: 3, column: 2, husk: 3, jelly: 2 },                 builds: { hugger: 2, catapult: 2, fort: 1 }, huts: 3, sky: ['#0a1430', '#24406a'], neb: '#9fd8ff', tricks: ['batSpread'], boss: 'bigBetty' },
+  { region: 'cosmos', name: 'Bubblegum Nebula', quota: 36, every: 2.3, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 2 },    builds: { hugger: 2, catapult: 2, fort: 1, rocket: 2, lolly: 1 }, huts: 4, sky: ['#2a0626', '#5a1048'], neb: '#ff9ad5', tricks: ['batSpread', 'cannonSpread'], boss: 'wingeye' },
   { region: 'snow',   name: 'Frosty Nursery',   quota: 38, every: 2.2, mix: { flake: 4, reindeer: 3, swarm: 3, column: 2, eyebat: 2, husk: 2, jelly: 2 }, builds: { hugger: 2, lolly: 1, rainbow: 2, rocket: 2, bubbler: 2, catapult: 1, fort: 2, trampoline: 2 }, huts: 4, sky: ['#0a1a3a', '#3a6a9a'], neb: '#ffffff', snow: true, tricks: ['batSpread', 'jellyHard', 'cannonSpread'], boss: 'flakeDuchess' },
   { region: 'snow',   name: 'Mitten Peaks',     quota: 40, every: 2.1, mix: { flake: 4, reindeer: 4, swarm: 3, column: 2, eyebat: 2, husk: 2, jelly: 3, splitter: 2 }, builds: { hugger: 2, lolly: 2, rainbow: 2, rocket: 2, bubbler: 2, catapult: 2, fort: 2, trampoline: 2, mecha: 1 }, huts: 5, sky: ['#081430', '#5a86b8'], neb: '#c8e8ff', snow: true, tricks: ['batSpread', 'jellyHard', 'huskSpit', 'cannonSpread'], boss: 'klawz' },
   { region: 'dream',  name: 'Nightlight Sky',   quota: 40, every: 2.1, mix: { eyebat: 3, swarm: 3, column: 2, jelly: 3, splitter: 3, husk: 3, moth: 3 }, builds: { hugger: 2, lolly: 2, rainbow: 1, rocket: 2, catapult: 2, fort: 1, trampoline: 1, mecha: 1 }, huts: 4, sky: ['#050816', '#1a1a3a'], neb: '#ffe14d', tricks: ['batSpread', 'jellyHard', 'huskSpit', 'cannonSpread'] },
@@ -714,10 +712,27 @@ function buildSprite(rows, map, outline = true) {
   const fx = f.getContext('2d', { willReadFrequently: true }); fx.drawImage(c, 0, 0); fx.globalCompositeOperation = 'source-in'; fx.fillStyle = '#fff'; fx.fillRect(0, 0, f.width, f.height);
   return { c, f, w: c.width, h: c.height };
 }
+// A half-destroyed copy of a building sprite: a jagged bite out of the top corner, a crack, scorch marks, an outline round the break.
+const BROKEN_IDS = ['hut', 'cottage', 'mushroom', 'igloo', 'hugger', 'lolly', 'rainbow', 'fort', 'rocket', 'bubbler', 'catapult', 'trampoline', 'mecha0', 'mecha1'];
+function brokenSprite(S) {
+  const w = S.w, h = S.h, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(S.c, 0, 0);
+  const im = x.getImageData(0, 0, w, h), d = im.data, A = (i, j) => i >= 0 && j >= 0 && i < w && j < h ? d[(j * w + i) * 4 + 3] : 0;
+  const ol = hex(OUTLINE), set = (i, j, rgb) => { const k = (j * w + i) * 4; d[k] = rgb[0]; d[k + 1] = rgb[1]; d[k + 2] = rgb[2]; d[k + 3] = 255; };
+  const gone = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const edge = w * 0.58 + ((j * 7 + 3) % 4) - 1 + j * 0.5; if (j < h * 0.42 && i > edge && A(i, j)) { gone[j * w + i] = 1; d[(j * w + i) * 4 + 3] = 0; } }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (A(i, j) && !gone[j * w + i] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const q = (j + b) * w + i + a; return i + a >= 0 && i + a < w && j + b >= 0 && j + b < h && gone[q]; })) set(i, j, ol);
+  let ci = Math.round(w * 0.36); for (let j = Math.round(h * 0.3); j < Math.round(h * 0.8); j++) { ci += (j % 3 === 0 ? 1 : j % 3 === 1 ? 0 : -1); if (A(ci, j)) set(ci, j, ol); } // crack
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4; if (d[k + 3] && ((i * 13 + j * 7) % 6 === 0) && !(d[k] === ol[0] && d[k + 1] === ol[1] && d[k + 2] === ol[2])) { d[k] = d[k] * 0.55 | 0; d[k + 1] = d[k + 1] * 0.5 | 0; d[k + 2] = d[k + 2] * 0.55 | 0; } } // scorch
+  x.putImageData(im, 0, 0);
+  const f = document.createElement('canvas'); f.width = w; f.height = h; const fx = f.getContext('2d', { willReadFrequently: true }); fx.drawImage(c, 0, 0); fx.globalCompositeOperation = 'source-in'; fx.fillStyle = '#fff'; fx.fillRect(0, 0, w, h);
+  return { c, f, w, h };
+}
 function buildArt() {
   for (const id in SPR_SRC) SPR[id] = buildSprite(SPR_SRC[id], SPR_RECOLOR[id], !['zib', 'mayor'].includes(id));
   for (const [id, src, map] of SPR_VARIANTS) SPR[id] = buildSprite(SPR_SRC[src], map, !['zib', 'mayor'].includes(src));
   SPR.mecha = SPR.mecha0;
+  for (const id of BROKEN_IDS) if (SPR[id]) SPR[id + '_dmg'] = brokenSprite(SPR[id]);
   for (const id of TRIBE_IDS) { const B = TRIBES[id]; for (const fr of [0, 1]) SPR['bear_' + id + fr] = buildSprite(bearRows(B.sym, fr), { x: B.fur, X: B.shade, m: 't', T: B.col }); }
 }
 function sprURL(id, scale = 3) { const s = SPR[id], c = document.createElement('canvas'); c.width = s.w * scale; c.height = s.h * scale; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(s.c, 0, 0, c.width, c.height); return c.toDataURL(); }
@@ -1415,7 +1430,7 @@ function updateFolk(dt) {
   for (const q of W.fx) if (q.kind === 'say' && q.f) { if (q.f.dead || q.f.gone) q.life = Math.min(q.life, q.t + 0.15); else { q.x = q.f.x; q.y = q.f.y - q.f.r; } }
   G.doom = Math.min(100, G.body / T.planet.fullDoom * 100);
 }
-function updateBuild(b, dt) { const pv = VOLLEY; VOLLEY = !!(G.mayor && b.armed); try { updateBuild0(b, dt); } finally { VOLLEY = pv; } }
+function updateBuild(b, dt) { if (b.state === 'live' && !b.dead && b.hp < b.max * T.light.dmgAt && Math.random() < dt * 2.5) W.fx.push({ kind: 'smoke', col: '#7a7a96', x: b.x + rnd(-4, 4), y: planetTop(b.x) - (sprOf(b) ? sprOf(b).h : 10) + 5, t: 0, life: 1.3 }); const pv = VOLLEY; VOLLEY = !!(G.mayor && b.armed); try { updateBuild0(b, dt); } finally { VOLLEY = pv; } }
 function updateBuild0(b, dt) {
   const D = BUILDS[b.type]; b.t += dt; b.flash = Math.max(0, b.flash - dt); b.popT = Math.max(0, (b.popT || 0) - dt);
   if (b.armor < b.armorMax) { b.armorT -= dt; if (b.armorT <= 0) { b.armor++; b.armorT = T.defense.regen; } }
@@ -1493,7 +1508,7 @@ function updateBuild0(b, dt) {
 function hurtBuild(b, dmg) {
   if (b.dead) return;
   if (b.armor > 0) { b.armor--; b.armorT = T.defense.regen; b.flash = 0.08; const y = planetTop(b.x) - 8; burst(b.x, y, 8, ['#9fd8ff', '#ffffff'], 45, 0.35); popText(b.x, y - 10, 'BLOCKED', '#9fd8ff'); Snd.play('tink'); if (!G.mayor) Tips.show('blocked', b.x, y); return; }
-  b.hp -= dmg; b.flash = 0.08;
+  b.hp -= dmg * T.light.buildMul * (b.type === 'hut' ? T.light.homeMul : 1); b.flash = 0.08;
   if (b.hp <= 0) {
     b.dead = true; G.wrecked++;
     const y = planetTop(b.x) - 6;
@@ -2046,7 +2061,7 @@ const Render = {
       if (q.kind === 'txt') this.text(c, q.txt, q.x, q.y, q.col);
       if (q.kind === 'say') this.bubble(c, q);
       if (q.kind === 'tip') this.tip(c, q, t);
-      if (q.kind === 'smoke') { const k = q.t / q.life; c.globalAlpha = 0.7 * (1 - k); disc(c, q.x + Math.sin(q.t * 3) * 2, q.y - k * 14, 1 + k * 2, '#ffffff'); c.globalAlpha = 1; }
+      if (q.kind === 'smoke') { const k = q.t / q.life; c.globalAlpha = 0.7 * (1 - k); disc(c, q.x + Math.sin(q.t * 3) * 2, q.y - k * 14, 1 + k * 2, q.col || '#ffffff'); c.globalAlpha = 1; }
       if (q.kind === 'heartFx') { const k = q.t / q.life, hx = Math.round(q.x + q.dx * k), hy = Math.round(q.y - k * 18); c.globalAlpha = 1 - k; c.fillStyle = '#ff5ca8'; c.fillRect(hx - 2, hy, 2, 1); c.fillRect(hx + 1, hy, 2, 1); c.fillRect(hx - 2, hy + 1, 5, 1); c.fillRect(hx - 1, hy + 2, 3, 1); c.fillRect(hx, hy + 3, 1, 1); c.globalAlpha = 1; }
       if (q.kind === 'ghost') { const k = q.t / q.life; c.globalAlpha = 1 - k; drawSpr(c, 'ghost', q.x + Math.sin(q.t * 8) * 2 + q.dx * k, q.y - k * 26); c.globalAlpha = 1; }
       if (q.kind === 'lance') { const k = 1 - q.t / q.life, w = Math.max(1, Math.round(4 * k)), x = Math.round(q.x); c.fillStyle = OUTLINE; c.fillRect(x - w - 1, 0, w * 2 + 3, Math.round(q.y)); c.fillStyle = q.col; c.fillRect(x - w, 0, w * 2 + 1, Math.round(q.y)); c.fillStyle = '#fff'; c.fillRect(x, 0, 1, Math.round(q.y)); }
@@ -2083,7 +2098,7 @@ const Render = {
       if (b.phase === 'beam') { const cols = ['#ff3d5a', '#ff9a2e', '#ffe14d', '#4dff7a', '#3d7bff', '#c35cff']; const w = D.width * 2 + 1; for (let i = 0; i < w; i++) { c.fillStyle = cols[(i + ((t * 20) | 0)) % cols.length]; c.fillRect(x - D.width + i, 0, 1, top); } c.fillStyle = '#fff'; c.fillRect(x - 1, 0, 3, top); }
     }
     for (const b of W.builds) {
-      const S = sprOf(b), id = b.style || b.type, gy = planetTop(b.x), x = Math.round(b.x), y = Math.round(gy - S.h / 2 + 2);
+      const S = sprOf(b), broke = b.state === 'live' && b.hp < b.max * T.light.dmgAt ? '_dmg' : '', id = (b.style || b.type) + (b.state === 'live' && SPR[(b.style || b.type) + broke] ? broke : ''), gy = planetTop(b.x), x = Math.round(b.x), y = Math.round(gy - S.h / 2 + 2);
       if (b.state === 'build') {
         const h = Math.round(S.h * b.prog), py = Math.round(gy + 2);
         if (b.type === 'hut') { c.globalAlpha = 0.22 + 0.1 * Math.sin(t * 4); drawSpr(c, id, x, y, true); c.globalAlpha = 1; } // blueprint of the finished home
@@ -2097,7 +2112,7 @@ const Render = {
         const hp = Math.round(4 * b.prog); for (let i = 0; i < 4; i++) { const hx = x - 8 + i * 4, hy = py - S.h - 7; c.fillStyle = i < hp ? '#ff5ca8' : '#5a4a7a'; c.fillRect(hx, hy, 1, 1); c.fillRect(hx + 2, hy, 1, 1); c.fillRect(hx, hy + 1, 3, 1); c.fillRect(hx + 1, hy + 2, 1, 1); } // progress as 4 little hearts
       } else {
         const pop = b.popT > 0 ? Math.sin((1 - b.popT / T.buildAnim.pop) * Math.PI) : 0; if (pop) { c.save(); c.translate(x, gy + 2); c.scale(1 + pop * 0.25, 1 - pop * 0.15 + (b.popT < T.buildAnim.pop / 2 ? pop * 0.3 : 0)); c.translate(-x, -(gy + 2)); }
-        if (b.type === 'mecha') drawSpr(c, 'mecha' + (((b.t * 4) | 0) % 2), x, y, b.flash > 0, b.dir < 0); else drawSpr(c, id, x, y, b.flash > 0);
+        if (b.type === 'mecha') drawSpr(c, 'mecha' + (((b.t * 4) | 0) % 2) + broke, x, y, b.flash > 0, b.dir < 0); else drawSpr(c, id, x, y, b.flash > 0);
         if (pop) c.restore();
         if (b.type === 'fort') { const r = BUILDS.fort.shield, a = b.shieldT > 0 ? 0.9 : 0.35 + 0.1 * Math.sin(t * 3); c.globalAlpha = a; for (let i = 0; i <= 24; i++) { const ang = Math.PI + i / 24 * Math.PI; c.fillStyle = i % 2 ? '#9fd8ff' : '#ffffff'; c.fillRect(Math.round(x + Math.cos(ang) * r), Math.round(gy + 2 + Math.sin(ang) * r), 1, 1); } c.globalAlpha = 1; b.shieldT = Math.max(0, (b.shieldT || 0) - 1 / 60); }
         if (b.type === 'rocket') this.text(c, String(Math.max(1, Math.ceil(b.fireT))), x, Math.round(gy - S.h - 3), '#ffe14d');
