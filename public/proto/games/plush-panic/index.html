@@ -58,13 +58,15 @@ body.mayor #fireBtn{display:flex}
 #mayMenu b{color:#ffe14d}
 #mayMenu .t{width:100%;font-size:10px;color:#ffa3d1;text-align:center}
 #coach{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px);display:none;font-family:'SilkB',monospace;font-size:11px;color:#ffe14d;text-align:center;text-shadow:2px 2px 0 #160d26,-1px -1px 0 #160d26;width:min(92vw,360px);pointer-events:none;line-height:1.3}
-body.mayor #coach{display:block}
+body.mayor #coach{display:none}
 #mayMenu button.rec{border-color:#ffe14d;background:#6a2bb5}
 @keyframes tipPulse{0%,100%{box-shadow:0 0 0 3px #ffe14d;transform:scale(1)}50%{box-shadow:0 0 0 9px rgba(255,225,77,.25);transform:scale(1.08)}}
 .pulse{animation:tipPulse .6s ease-in-out infinite}
 .dbtn{font-family:'SilkB',monospace;font-size:12px;padding:6px 10px;margin:0 2px;border:2px solid #160d26;background:#3e3a57;color:#fff;box-shadow:0 2px 0 #160d26}.dbtn.on{background:#1f9e5a;outline:2px solid #fff}
 #hud.slim #secName{display:none}#hud.calm #sparkTxt{visibility:hidden}
 .mb:disabled{opacity:.4}
+@keyframes nudge{0%,100%{box-shadow:0 0 0 2px #fff;transform:scale(1)}50%{box-shadow:0 0 0 7px rgba(255,255,255,.2);transform:scale(1.06)}}
+.nudge{animation:nudge 1s ease-in-out infinite}
 /* menus */
 .scr{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;z-index:5}
 .scr.on{display:flex}
@@ -247,7 +249,6 @@ const DIFFS = {
 const DIFF_IDS = ['cozy', 'normal', 'spicy'];
 // One new system per stage on the first lap (saucer side). Number = stage index (0 = stage 1) where it switches on.
 const UNLOCKS = { weapons: 1, helpers: 2, supplies: 3, ark: 4 };
-const UNLOCK_TXT = { weapons: 'NEW: THE BEARS FIGHT BACK!<br>THEIR BUILDINGS SHOOT', helpers: 'NEW: WISHES THAT GET PAST YOU<br>LAND AND HELP THE BEARS', supplies: 'NEW: SUPPLY SHIPS<br>POP THEM BEFORE THE DROP', ark: 'NEW: WIPE THE TOWN OUT<br>AND THE CUDDLE ARK COMES' };
 // The first stages are calmer: fewer bubbles, slower and thinner sky, slim HUD. regrow = bears that dig back up when the town is empty before the Ark is unlocked.
 const QUIET = { stages: 2, sayGap: 3.5, idleEvery: [9, 14], shipEvery: [7, 11], stars: 0.4, skySpeed: 0.5, regrow: 5, hudSlimAfter: 4 };
 const BEARS_UNLOCK = 2; // clear this many stages on the saucer side to open "Play as the Bears"
@@ -290,43 +291,43 @@ const BUILDS = {
   trampoline:{ name: 'Trampoline',   hp: 6,  every: [2.6, 3.6], grav: 110 },                // flings a bear at you; if it falls back down it lands safe
   mecha:   { name: 'MECHA-HUGGS',    hp: 34, every: [2.0, 2.6], speed: 9, stomp: 3.2, buildMul: 0.35, crew: 5 }, // a giant robot bear that walks, fires eye lasers and stomps (squishing its own bears)
 };
-// Tutorial tips: each shows once ever (remembered in the save), next to the thing, without pausing. pulse = a button to pulse.
+// Tutorial tips: each shows once ever (remembered in the save), without pausing. No sentences: rings pulse on the thing,
+// a little arrow bounces over it, and at most one short word. pulse = a button to pulse. Weapon buildings get a ring the first time each kind appears.
 const TIPS = {
-  time: 3.6,
-  move:     { txt: 'DRAG TO FLY. YOU FIRE ON YOUR OWN.' },
-  hitbox:   { txt: 'ONLY THE WHITE DOT CAN GET HIT.' },
-  light:    { txt: 'CATCH THE GLOW. IT FALLS ON THEM.' },
-  tough:    { txt: 'TOUGH! SWAP GUNS.', pulse: 'swapBtn' },
-  bang:     { txt: '! MEANS INCOMING. SHOOT LOLLIES AND BUBBLES.' },
-  weee:     { txt: 'SHOOT FLYING BEARS FOR A SKY SHOT!' },
-  cargo:    { txt: 'SUPPLY SHIP! POP IT BEFORE THE DROP.' },
-  helper:   { txt: 'IT LANDED. NOW IT HELPS THEM.' },
-  blocked:  { txt: 'SHIELDED! HIT IT AGAIN.' },
-  ark:      { txt: 'SHOOT THE PARACHUTES!' },
-  boss:     { txt: 'WEAK TO {gun}!' },
-  strike: { dart: 'HEART DART: ONE SHARP HIT', bomb: 'SUGAR BOMB: WIDE BLAST', lance: 'NIGHT LANCE: WRECKS BUILDINGS', rain: 'ACID RAIN: SPLITS INTO DROPS', ricochet: 'RICOCHET: HOPS BEAR TO BEAR', freeze: 'DEEP FREEZE: FREEZE, THEN SHATTER', stampede: 'STAMPEDE: ROLLS ALONG THE GROUND', meteor: 'METEOR: HUGE BLAST' },
-  builds: { hut: 'COZY HOME: MAKES MORE BEARS', hugger: 'HUG CANNON: AIMED HEARTS', lolly: 'LOLLY LAUNCHER: HOMING LOLLIPOPS', rainbow: 'RAINBOW TOWER: BEAM STRAIGHT UP', fort: 'PILLOW FORT: BLOCKS LIGHT', rocket: 'TEDDY ROCKET: FLIES AT THE SAUCER', bubbler: 'BUBBLE BLOWER: SOAKS UP SHOTS', catapult: 'CATAPULT: FLINGS BEARS', trampoline: 'TRAMPOLINE: BOUNCES BEARS UP', mecha: 'MECHA-HUGGS: WALKING ROBOT BEAR' },
+  time: 2.6, rings: 3, ringR: 14,
+  move:     { word: 'DRAG' },
+  hitbox:   { r: 6 },
+  light:    { word: 'CATCH!' },
+  tough:    { word: 'SWAP!', pulse: 'swapBtn' },
+  bang:     {},
+  weee:     { word: 'SHOOT!' },
+  cargo:    { word: 'POP IT!' },
+  helper:   {},
+  blocked:  {},
+  ark:      { word: 'POP!' },
+  boss:     { word: '{gun}!', pulse: 'swapBtn' },
+  build:    {},
   // Mayor (bears) side
-  mGoal:      { txt: 'SHOOT THE SAUCER DOWN. KEEP BEARS ALIVE.' },
-  mFire:      { txt: 'GREEN LIGHTS? HIT FIRE!', pulse: 'fireBtn' },
-  mHoney:     { txt: 'HOMES AND SUPPLY SHIPS MAKE HONEY.', pulse: 'ord_beacon' },
-  mBeacon:    { txt: 'LOW ON HONEY? LIGHT A BEACON.', pulse: 'ord_beacon' },
-  mShelter:   { txt: 'LIGHT INCOMING! SHELTER HIDES BEARS.', pulse: 'ord_shelter' },
-  mRally:     { txt: 'RALLY MAKES BEARS BUILD FASTER.', pulse: 'ord_rally' },
-  mLaunch:    { txt: 'LAUNCH ALL FIRES EVERYTHING NOW.', pulse: 'ord_launch' },
-  mReinforce: { txt: 'TAP A BUILDING TO REINFORCE IT.' },
-  mArks:      { txt: 'ARKS LEFT: {n}. DON\'T RUN OUT!' },
-  mCargo:     { txt: 'SUPPLY SHIP! PROTECT IT FOR HONEY.' },
+  mGoal:    { word: 'TARGET' },
+  mFire:    { pulse: 'fireBtn' },
+  mHoney:   { pulse: 'ord_beacon' },
+  mBeacon:  { pulse: 'ord_beacon' },
+  mShelter: { pulse: 'ord_shelter' },
+  mRally:   { pulse: 'ord_rally' },
+  mLaunch:  { pulse: 'ord_launch' },
+  mReinforce: {},
+  mCargo:   { word: 'PROTECT' },
 };
 const Tips = {
   on: () => save.opts.tips && W && G,
   // show a tip once ever; returns true if it was shown
   show(id, x, y, vars) {
     if (!this.on() || save.tips[id] || W.fx.some(q => q.kind === 'tip')) return false;
-    const D = TIPS[id] || {}; let txt = vars && vars.txt || D.txt; if (!txt) return false;
-    if (vars) txt = txt.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+    const D = TIPS[id] || (id.startsWith('b_') && WEAPONS.includes(id.slice(2)) ? TIPS.build : id.startsWith('boss_') ? TIPS.boss : null); if (!D) return false;
+    let word = D.word || ''; if (vars) word = word.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
     save.tips[id] = 1; writeSave();
-    W.fx.push({ kind: 'tip', txt, x: x == null ? F.x0 + F.w / 2 : x, y: y == null ? VH * 0.42 : y, t: 0, life: TIPS.time });
+    const tgt = vars && vars.tgt;
+    if (x != null || tgt) W.fx.push({ kind: 'tip', word, tgt, r: D.r || TIPS.ringR, x: x == null ? tgt.x : x, y: y == null ? tgt.y : y, t: 0, life: TIPS.time });
     if (D.pulse) this.pulse(D.pulse);
     Snd.play('blip'); return true;
   },
@@ -336,17 +337,17 @@ const Tips = {
     if (!this.on() || !(W.state === 'play' || W.state === 'boss')) return; this.scanT -= dt; if (this.scanT > 0) return; this.scanT = 0.3;
     const P = alive()[0];
     if (!G.mayor && P) {
-      const e = W.eb.find(e => (e.x - P.x) ** 2 + (e.y - P.y) ** 2 < 256); if (e && this.show('hitbox', P.x, P.y - 16)) return;
-      const sp = W.sparks.find(s => s.kind === 'spark' && s.state === 'free'); if (sp && this.show('light', sp.x, sp.y - 8)) return;
-      const bw = W.builds.find(b => b.warn && !b.dead); if (bw && this.show('bang', bw.x, planetTop(bw.x) - 30)) return;
-      const w = W.eb.find(e => e.weee); if (w && this.show('weee', w.x, w.y - 14)) return;
-      const cf = W.foes.find(f => f.cargo && f.y > 20); if (cf && this.show('cargo', cf.x, cf.y - 16)) return;
+      const e = W.eb.find(e => (e.x - P.x) ** 2 + (e.y - P.y) ** 2 < 256); if (e && this.show('hitbox', null, null, { tgt: P })) return;
+      const sp = W.sparks.find(s => s.kind === 'spark' && s.state === 'free'); if (sp && this.show('light', null, null, { tgt: sp })) return;
+      const bw = W.builds.find(b => b.warn && !b.dead); if (bw && this.show('bang', bw.x, planetTop(bw.x) - 8)) return;
+      const w = W.eb.find(e => e.weee); if (w && this.show('weee', null, null, { tgt: w })) return;
+      const cf = W.foes.find(f => f.cargo && f.y > 20); if (cf && this.show('cargo', null, null, { tgt: cf })) return;
     }
-    for (const b of W.builds) if (!b.dead && b.state === 'live' && TIPS.builds[b.type] && this.show('b_' + b.type, b.x, planetTop(b.x) - 34, { txt: TIPS.builds[b.type] })) return;
+    for (const b of W.builds) if (!b.dead && b.state === 'live' && WEAPONS.includes(b.type) && !save.tips['b_' + b.type] && this.show('b_' + b.type, b.x, planetTop(b.x) - 8)) return;
     if (G.mayor) {
       const M = W.may, cheap = T.mayor.cost[Mayor.cheapest()];
-      if (Mayor.readyN() && this.show('mFire', F.x0 + F.w / 2, VH * 0.55)) return;
-      const cf = W.foes.find(f => f.cargo && f.y > 20); if (cf && this.show('mCargo', cf.x, cf.y - 16)) return;
+      if (Mayor.readyN() && this.show('mFire')) return;
+      const cf = W.foes.find(f => f.cargo && f.y > 20); if (cf && this.show('mCargo', null, null, { tgt: cf })) return;
       if (G.honey < cheap && M.cd.beacon <= 0 && W.t > 8 && this.show('mBeacon')) return;
       if (W.sparks.filter(s => s.kind === 'spark' && s.state === 'fly').length >= T.mayor.sparksWarn && M.cd.shelter <= 0 && this.show('mShelter')) return;
       if (W.builds.some(b => !b.dead && b.state === 'build' && b.t > 6 && WEAPONS.includes(b.type)) && M.cd.rally <= 0 && this.show('mRally')) return;
@@ -354,19 +355,8 @@ const Tips = {
     }
   },
 };
-// On-screen coach for Mayor mode: first line whose check passes is shown (checks live in Mayor.coach).
-const COACH = {
-  noHoney:   'SAVE UP HONEY... HOMES MAKE IT, SUPPLY SHIPS BRING LOTS',
-  build:     'TAP A GLOWING + ON THE GROUND TO BUILD A {w}',
-  building:  'YOUR BEARS ARE BUILDING IT... RALLY (2) BUILDS FASTER',
-  fire:      '{n} READY! AUTO-LOCKED ON THE SAUCER. HIT THE BIG FIRE! BUTTON',
-  aim:       'AUTO-LOCK IS TRACKING THE SAUCER. FIRE! WHEN THE LIGHTS ARE GREEN',
-  light:     'LIGHT IS FALLING ON US! SHELTER (3) HIDES THE BEARS',
-  rich:      '{h} HONEY! TAP A + TO BUILD MORE CANNONS',
-  lowBears:  'ONLY {b} BEARS LEFT! BUILD A COZY HOME',
-  reload:    'RELOADING... WATCH THE GREEN LIGHTS',
-  supplies:  'BEACON (1) CALLS A SUPPLY SHIP FULL OF HONEY',
-};
+// Mayor coach: no text. Each moment glows one button (or the arrow points at a build spot). Checks live in Mayor.coach.
+const NUDGE = { supplies: 'ord_beacon', building: 'ord_rally', fire: 'fireBtn', light: 'ord_shelter' };
 const WEAPONS = ['hugger', 'lolly', 'rainbow', 'rocket', 'bubbler', 'catapult', 'trampoline', 'mecha']; // what a volley fires
 const BUILD_IDS = ['hut', 'hugger', 'lolly', 'rainbow', 'fort', 'rocket', 'bubbler', 'catapult', 'trampoline', 'mecha'];
 
@@ -455,6 +445,7 @@ const RANKS = [
   [0, 'Lint'], [60, 'Seam Ripper'], [180, 'Stuffing Spiller'], [360, 'Button-Eye Reaper'], [560, 'The Plushpocalypse'],
 ];
 
+const TALK = { sectorStart: 'region', maxLines: 1, ark: false }; // sectorStart: 'all' | 'region' (only the first stage of a region) | 'none'
 // Dialogue: [speaker, line]. Only the planet's side talks: mayor (the bears) and fleet (the ships coming down to help them).
 const SCENES = {
   s0: [['fleet', 'Hold on, Snugglebury! Snacks incoming!'], ['mayor', 'Something up there is popping our friends...']],
@@ -1222,11 +1213,11 @@ function updateDrops(dt) { // food released by a ship floats down by parachute t
   W.drops = W.drops.filter(d => !d.dead);
 }
 function startArk() { // the planet is empty: wipeout bonus, then the Cuddle Ark brings a fresh, angrier batch
-  const A = T.ark; W.arks++; W.arkLast = W.t; if (G.mayor) { G.arksLeft--; Hud.dirty = true; Tips.show('mArks', null, VH * 0.55, { n: G.arksLeft }); } else Tips.show('ark', null, VH * 0.3);
+  const A = T.ark; W.arks++; W.arkLast = W.t; if (G.mayor) { G.arksLeft--; Hud.dirty = true; } else Tips.show('ark', null, null, { tgt: W.ark });
   W.ark = { x: F.x0 + F.w / 2, y: -30, t: 0, phase: 'down', dropT: 0, sayT: 0.8, left: T.bears.start + lv() * T.bears.perSector + A.extra + (W.arks - 1) * A.perArk };
   W.flash = 0.35; addShake(3); Snd.play('roar');
   addBody(A.wipeBodies); G.sparks += A.wipeSparks; popText(F.x0 + F.w / 2, VH * 0.45, 'WIPEOUT! +' + A.wipeBodies, '#ff5ca8');
-  Hud.hint('SNUGGLEBURY IS EMPTY...<br>THE CUDDLE ARK IS COMING', 3); Dlg.start('ark'); Hud.dirty = true;
+  Hud.hint('CUDDLE ARK!', 2); if (TALK.ark) Dlg.start('ark'); Hud.dirty = true;
 }
 function updateArk(dt) {
   const k = W.ark; if (!k) return; const A = T.ark; k.t += dt; k.x = F.x0 + F.w / 2 + Math.sin(k.t * 0.8) * F.w * 0.18;
@@ -1243,7 +1234,7 @@ function updateArk(dt) {
   } else { k.y -= A.speed * 1.4 * dt; if (k.y < -40) W.ark = null; }
 }
 function landFoe(type, x, y) {
-  x = clamp(x, F.x0 + 6, F.x0 + F.w - 6); const gy = planetTop(x); if (!G.mayor) Tips.show('helper', x, gy - 30);
+  x = clamp(x, F.x0 + 6, F.x0 + F.w - 6); const gy = planetTop(x); if (!G.mayor) Tips.show('helper', x, gy - 6);
   burst(x, gy - 3, 12, ['#ffe14d', '#ffffff', '#ffa3d1'], 50, 0.5); Snd.play('land'); addShake(1);
   if (W.helpers.length >= T.helpers.cap) return null;
   const H = T.helpers, h = { type, x, dir: Math.random() < 0.5 ? -1 : 1, t: 0, job: null, state: 'walk', warn: 0, fireT: rnd(...H.fireEvery), orderT: rnd(...H.orderEvery) * 0.5, turnT: rnd(1, 3), dead: false };
@@ -1289,7 +1280,7 @@ function hurtFoe0(f, dmg, b) {
   const weak = FOES[f.type].weak, gun = b ? (b.kind === 'beam' ? 'gev' : b.kind) : '';
   if (weak && (gun === 'che' || gun === 'gev')) {
     if (gun === weak) { dmg *= T.weak.mul; burst(f.x, f.y, 3, gun === 'gev' ? ['#ff3d5a', '#ffe14d'] : ['#4de8ff', '#ffffff'], 55, 0.25, 2); }
-    else { dmg *= T.weak.resist; burst(b.x || f.x, (b.y || f.y), 2, ['#7a7a96', '#c8d6ff'], 35, 0.2); Snd.play('tink'); if (!f.toughT || W.t - f.toughT > 2.5) { f.toughT = W.t; popText(f.x, f.y - f.r - 4, 'TOUGH', '#c8d6ff'); Tips.show('tough', f.x, f.y - f.r - 16); } }
+    else { dmg *= T.weak.resist; burst(b.x || f.x, (b.y || f.y), 2, ['#7a7a96', '#c8d6ff'], 35, 0.2); Snd.play('tink'); if (!f.toughT || W.t - f.toughT > 2.5) { f.toughT = W.t; popText(f.x, f.y - f.r - 4, 'TOUGH', '#c8d6ff'); Tips.show('tough', null, null, { tgt: f }); } }
   }
   if (b && b.kind === 'gev' && Math.random() < 0.15 * lvl('g_crit')) { dmg *= T.grumble.critMul; crit = true; Snd.play('crit'); popText(f.x, f.y - 8, 'CRIT', '#ffe14d'); }
   f.hp -= dmg; f.flash = 0.06; if (!crit) Snd.play('hit');
@@ -1501,13 +1492,13 @@ function updateBuild0(b, dt) {
 }
 function hurtBuild(b, dmg) {
   if (b.dead) return;
-  if (b.armor > 0) { b.armor--; b.armorT = T.defense.regen; b.flash = 0.08; const y = planetTop(b.x) - 8; burst(b.x, y, 8, ['#9fd8ff', '#ffffff'], 45, 0.35); popText(b.x, y - 10, 'BLOCKED', '#9fd8ff'); Snd.play('tink'); if (!G.mayor) Tips.show('blocked', b.x, y - 24); return; }
+  if (b.armor > 0) { b.armor--; b.armorT = T.defense.regen; b.flash = 0.08; const y = planetTop(b.x) - 8; burst(b.x, y, 8, ['#9fd8ff', '#ffffff'], 45, 0.35); popText(b.x, y - 10, 'BLOCKED', '#9fd8ff'); Snd.play('tink'); if (!G.mayor) Tips.show('blocked', b.x, y); return; }
   b.hp -= dmg; b.flash = 0.08;
   if (b.hp <= 0) {
     b.dead = true; G.wrecked++;
     const y = planetTop(b.x) - 6;
     burst(b.x, y, 26, ['#ffe14d', '#ff5ca8', '#ffffff', '#3e3a57', '#b07a4a'], 70, 0.8, 2); addShake(4); Snd.play('wreck');
-    popText(b.x, y - 10, 'WRECKED', '#ff9a2e'); if (G.mayor) Tips.show('mReinforce', b.x, y - 26); if (b.type === 'hut') bearSay('home', b.x, true);
+    popText(b.x, y - 10, 'WRECKED', '#ff9a2e'); if (G.mayor) Tips.show('mReinforce', b.x, y); if (b.type === 'hut') bearSay('home', b.x, true);
     for (const br of W.bears) if (Math.abs(br.x - b.x) < 14 && !br.dead) killBear(br);
   }
 }
@@ -1557,7 +1548,7 @@ function pickTarget(x, r, not) {
 const fortAt = x => W.builds.find(b => b.type === 'fort' && b.state === 'live' && !b.dead && Math.abs(b.x - x) < BUILDS.fort.shield);
 function lightStrike(x, y, kind, s) { const pc = CREDIT; if (s && s.owner != null) CREDIT = s.owner; try { lightStrike0(x, y, kind, s); } finally { CREDIT = pc; } }
 function lightStrike0(x, y, kind, s) {
-  const K = STRIKES[kind] || STRIKES.dart; if (!G.mayor && TIPS.strike[kind]) Tips.show('s_' + kind, x, planetTop(x) - 34, { txt: TIPS.strike[kind] });
+  const K = STRIKES[kind] || STRIKES.dart;
   const fort = kind !== 'lance' && kind !== 'meteor' && fortAt(x);
   if (fort) { // the pillow fort soaks it up
     hurtBuild(fort, K.dmg * (kind === 'bomb' ? 2 : 1)); fort.shieldT = 0.3;
@@ -1692,21 +1683,19 @@ const Mayor = {
   assist() { const M = W.may, L = this.lead(), P = alive()[0]; if (!M.aim || !L) return; const R = T.mayor.assistR; if (Math.hypot(M.aim.x - L.x, M.aim.y - L.y) < R || Math.hypot(M.aim.x - P.x, M.aim.y - P.y) < R) { M.aim = { x: L.x, y: L.y }; popText(L.x, L.y + 14, 'LOCKED ON!', '#ff5ca8'); } },
   coach(dt) {
     const M = W.may, K = T.mayor; M.coachT = (M.coachT || 0) - dt; if (M.coachT > 0) return; M.coachT = K.coachEvery;
-    let line = '', arrow = null; const fill = (s, o) => s.replace(/\{(\w)\}/g, (_, k) => o[k]);
+    let line = '', arrow = null;
     if (W.state === 'play' || W.state === 'boss') {
       const ws = W.builds.filter(b => !b.dead && WEAPONS.includes(b.type)), live = ws.filter(b => b.state === 'live'), rdy = live.filter(b => !b.armed && b.cool <= 0 && !(b.frozen > 0)), w = this.cheapest(), cost = K.cost[w], P = alive()[0];
       const fall = P ? W.sparks.filter(s => s.kind === 'spark' && s.state === 'fly').length : 0, sinceV = W.t - (M.lastV || -99), plot = this.nearPlot(F.x0 + F.w / 2);
-      if (!ws.length && G.honey < cost) { line = COACH.noHoney; if (M.cd.beacon <= 0) line = COACH.supplies; }
-      else if (!ws.length) { line = fill(COACH.build, { w: BUILDS[w].name.toUpperCase() }); if (plot != null) arrow = { x: plot, y: planetTop(plot) - 16 }; }
-      else if (!live.length) line = COACH.building;
-      else if (rdy.length && sinceV > K.quietVolley) { line = fill(COACH.fire, { n: rdy.length }); const L = this.lead(); if (L) arrow = { x: L.x, y: L.y - 16 }; }
-      else if (fall >= K.sparksWarn && M.cd.shelter <= 0) line = COACH.light;
-      else if (W.bears.length <= K.bearsLow && G.honey >= K.cost.hut) line = fill(COACH.lowBears, { b: W.bears.length });
-      else if (G.honey >= cost * 2 && plot != null) { line = fill(COACH.rich, { h: Math.floor(G.honey) }); arrow = { x: plot, y: planetTop(plot) - 16 }; }
-      else if (rdy.length) line = COACH.aim;
-      else line = COACH.reload;
+      if (!ws.length && G.honey < cost) { if (M.cd.beacon <= 0) line = 'supplies'; }
+      else if (!ws.length) { if (plot != null) arrow = { x: plot, y: planetTop(plot) - 16 }; }
+      else if (!live.length) { if (M.cd.rally <= 0) line = 'building'; }
+      else if (rdy.length && sinceV > K.quietVolley) line = 'fire';
+      else if (fall >= K.sparksWarn && M.cd.shelter <= 0) line = 'light';
+      else if ((W.bears.length <= K.bearsLow && G.honey >= K.cost.hut) || G.honey >= cost * 2) { if (plot != null) arrow = { x: plot, y: planetTop(plot) - 16 }; }
     }
-    M.arrow = arrow; if (line !== M.coachLine) { M.coachLine = line; $('coach').textContent = line; }
+    M.arrow = arrow;
+    if (line !== M.coachLine) { const el = id => id && (id.startsWith('ord_') ? document.querySelector('#mayBar [data-ord=' + id.slice(4) + ']') : $(id)); const o = el(NUDGE[M.coachLine]); if (o) o.classList.remove('nudge'); M.coachLine = line; const n = el(NUDGE[line]); if (n) n.classList.add('nudge'); }
   },
   readyN() { return this.ready().filter(b => !b.armed && b.cool <= 0 && !(b.frozen > 0)).length; },
   ready: () => W.builds.filter(b => !b.dead && b.state === 'live' && WEAPONS.includes(b.type)),
@@ -1755,7 +1744,7 @@ const Mayor = {
     else { const rec = !W.builds.some(b => !b.dead && WEAPONS.includes(b.type)) ? this.cheapest() : W.bears.length <= K.bearsLow ? 'hut' : null; for (const t of types) h += `<button data-mb="${t}" class="${t === rec ? 'rec' : ''}" ${!crowd && G.honey >= K.cost[t] ? '' : 'disabled'}>${t === rec ? '★ ' : ''}${BUILDS[t].name} <b>${K.cost[t]}</b></button>`; }
     h += '<button data-mb="close">✕</button>';
     W.may.sel = near ? null : x;
-    if (!near && G.honey < T.mayor.cost[this.cheapest()]) Tips.show('mHoney', x, planetTop(x) - 40);
+    if (!near && G.honey < T.mayor.cost[this.cheapest()]) Tips.show('mHoney');
     const m = $('mayMenu'); m.innerHTML = h; m.style.display = 'flex'; m.style.left = clamp(cx, 115, innerWidth - 115) + 'px'; m.style.top = Math.max(150, cy - 8) + 'px';
     this.menuX = x; this.menuB = near;
   },
@@ -1799,7 +1788,7 @@ function updateDirector(dt) {
   }
   if (W.state === 'play' && W.kills >= W.quota && !W.foes.some(f => !f.dead && !f.gone)) {
     if (S.boss && !W.bossDone) { W.state = 'bossIntro'; Game.bossIntro(S.boss); }
-    else { W.state = 'clear'; W.clearT = 2.2; Snd.play('win'); const last = G.sector >= SECTORS.length - 1, endR = last || SECTORS[G.sector + 1].region !== S.region; Hud.hint(last ? 'ALL REGIONS CLEAR!<br>LAP ' + (G.lap + 2) + ' NEXT' : endR ? 'REGION CLEAR!' : 'SECTOR CLEAR', 2.4); }
+    else { W.state = 'clear'; W.clearT = 2.2; Snd.play('win'); const last = G.sector >= SECTORS.length - 1, endR = last || SECTORS[G.sector + 1].region !== S.region; Hud.hint(last ? 'LAP ' + (G.lap + 2) + '!' : 'CLEAR!', 2); }
   }
   if (W.state === 'clear') { W.clearT -= dt; if (W.clearT <= 0 && !W.sparks.some(s => s.state === 'fly')) { W.state = 'done'; Game.sectorDone(); } }
   if (W.state === 'over') { W.overT -= dt; if (W.overT <= 0) { W.state = 'done'; Game.gameOver(); } }
@@ -1845,7 +1834,7 @@ const Boss = {
     f.hp = f.max = FOES[type].hp * (1 + lv() * 0.05);
     W.boss = f; W.state = 'boss'; W.kills = Math.max(W.kills, W.quota); Snd.play('roar'); addShake(6);
     Hud.boss(FOES[type].name);
-    const wk = FOES[type].weak; if (wk && !G.mayor) Tips.show('boss_' + type, f.x, VH * 0.36, { txt: TIPS.boss.txt, gun: wk === 'che' ? 'GIGGLE' : 'GRUMBLE' });
+    const wk = FOES[type].weak; if (wk && !G.mayor) Tips.show('boss_' + type, null, null, { tgt: f, gun: wk === 'che' ? 'GIGGLE' : 'GRUMBLE' });
     return f;
   },
   phase2: f => f.hp < f.max * 0.5,
@@ -2149,15 +2138,17 @@ const Render = {
     c.fillStyle = '#ffffff'; for (let i = 0; i < 3; i++) { const hx = x - 12 + i * 12, hy = y + 6; c.fillRect(hx, hy, 1, 1); c.fillRect(hx + 2, hy, 1, 1); c.fillRect(hx, hy + 1, 3, 1); c.fillRect(hx + 1, hy + 2, 1, 1); }
     if (k.phase === 'drop' && ((t * 6) | 0) % 2) { c.fillStyle = '#ffe14d'; c.fillRect(x - 3, y + 11, 7, 1); }
   },
-  tip(c, q, t) { // a tutorial tip: dark box with a yellow border, pops in, fades out
-    c.font = '8px Silk, monospace'; const words = q.txt.split(' '), lines = []; let cur = '';
-    for (const w of words) { if ((cur + ' ' + w).trim().length > 20 && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
-    lines.push(cur);
-    const w = Math.ceil(Math.max(...lines.map(l => c.measureText(l).width))) + 10, h = lines.length * 9 + 6;
-    const bx = Math.round(clamp(q.x - w / 2, F.x0 + 2, F.x0 + F.w - w - 2)), by = Math.round(clamp(q.y - h, 24, VH - h - 70) - Math.sin(t * 4) * 1.5);
-    c.globalAlpha = q.t > q.life - 0.4 ? Math.max(0, (q.life - q.t) / 0.4) : Math.min(1, q.t * 6);
-    c.fillStyle = OUTLINE; c.fillRect(bx - 2, by - 2, w + 4, h + 4); c.fillStyle = '#ffe14d'; c.fillRect(bx - 1, by - 1, w + 2, h + 2); c.fillStyle = '#2a1640'; c.fillRect(bx, by, w, h);
-    c.textAlign = 'center'; c.fillStyle = '#ffe14d'; lines.forEach((l, i) => c.fillText(l, bx + w / 2, by + 10 + i * 9));
+  tip(c, q, t) { // a tutorial tip: rings pulse out from the thing, an arrow bounces over it, at most one short word
+    if (q.tgt && !q.tgt.dead && !q.tgt.gone) { q.x = q.tgt.x; q.y = q.tgt.y; }
+    const x = Math.round(q.x), y = Math.round(q.y), fade = q.t > q.life - 0.4 ? Math.max(0, (q.life - q.t) / 0.4) : 1;
+    c.globalAlpha = fade;
+    for (let i = 0; i < TIPS.rings; i++) { const k = ((q.t * 1.4 + i / TIPS.rings) % 1); c.globalAlpha = fade * (1 - k); ring(c, x, y, Math.round(q.r * 0.4 + k * q.r), i % 2 ? '#ffffff' : '#ffe14d'); }
+    c.globalAlpha = fade;
+    const ay = Math.round(y - q.r - 8 - Math.abs(Math.sin(t * 6)) * 4);
+    if (ay - 12 < 46) { if (q.word) this.text(c, q.word, clamp(x, F.x0 + 24, F.x0 + F.w - 24), y + q.r + 12, '#ffe14d'); c.globalAlpha = 1; return; } // too close to the HUD: word goes under the thing
+    c.fillStyle = OUTLINE; c.fillRect(x - 4, ay - 1, 9, 4); c.fillRect(x - 3, ay + 3, 7, 2); c.fillRect(x - 2, ay + 5, 5, 2); c.fillRect(x - 1, ay - 5, 3, 5);
+    c.fillStyle = '#ffe14d'; c.fillRect(x - 3, ay, 7, 2); c.fillRect(x - 2, ay + 2, 5, 2); c.fillRect(x - 1, ay + 4, 3, 2); c.fillRect(x, ay - 4, 1, 5);
+    if (q.word) this.text(c, q.word, clamp(x, F.x0 + 24, F.x0 + F.w - 24), ay - 9, '#ffe14d');
     c.globalAlpha = 1;
   },
   bubble(c, q) { // a speech bubble: white box, dark outline, little tail down to the bear
@@ -2336,7 +2327,7 @@ const Dlg = {
     this.fx = $('dlgFace').getContext('2d'); this.fx.imageSmoothingEnabled = false;
   },
   tick(dt) { if (!this.lines) return; this.t -= dt; $('dlg').style.opacity = this.t < 0.3 ? Math.max(0, this.t / 0.3) : 1; if (this.t <= 0) this.next(); },
-  start(id, done) { this.end(true); this.lines = SCENES[id]; this.done = done; this.i = -1; if (!this.lines) { done && done(); return; } $('dlg').style.display = 'flex'; this.next(); },
+  start(id, done) { this.end(true); this.lines = SCENES[id] && SCENES[id].slice(0, TALK.maxLines); this.done = done; this.i = -1; if (!this.lines) { done && done(); return; } $('dlg').style.display = 'flex'; this.next(); },
   next() { this.i++; if (this.i >= this.lines.length) return this.end(); const [who, txt] = this.lines[this.i]; $('dlgName').textContent = SPEAKERS[who]; $('dlgText').textContent = txt; this.t = T.talk.base + txt.length * T.talk.perChar; this.fx.clearRect(0, 0, 16, 16); const [face, bg] = SPEAKER_FACE[who]; this.fx.fillStyle = bg; this.fx.fillRect(0, 0, 16, 16); const fs = SPR[face]; this.fx.drawImage(fs.c, Math.round((16 - fs.w) / 2), Math.round((16 - fs.h) / 2)); Snd.play('blip'); },
   active() { return $('dlg').style.display === 'flex'; },
   end(silent) { if (!this.lines) return; if (silent) this.done = null; this.lines = null; $('dlg').style.display = 'none'; const d = this.done; this.done = null; d && d(); },
@@ -2398,8 +2389,8 @@ const Game = {
       case 'title': this.toTitle(); break;
     }
   },
-  toTitle() { document.body.classList.remove('mayor'); Mayor.closeMenu(); Planet.setRegion('cosmos'); this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
-  newMayor(ai) { newRun(false); G.mayor = true; G.ai = ai; G.honey = T.mayor.honey; G.arksLeft = T.mayor.arks; G.downed = 0; this.beginSector(0); Hud.hint('YOU ARE THE MAYOR<br>AUTO-LOCK AIMS FOR YOU<br>HIT FIRE! TO SHOOT<br>TAP A + TO BUILD', 3.2); },
+  toTitle() { for (const e of document.querySelectorAll('.nudge')) e.classList.remove('nudge'); document.body.classList.remove('mayor'); Mayor.closeMenu(); Planet.setRegion('cosmos'); this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
+  newMayor(ai) { newRun(false); G.mayor = true; G.ai = ai; G.honey = T.mayor.honey; G.arksLeft = T.mayor.arks; G.downed = 0; this.beginSector(0); },
   newGame(two) { newRun(two); G.mode = two ? this.mode2 || 'coop' : null; if (G.mode === 'vs') G.vs = [0, 0]; this.beginSector(0); },
   beginSector(i) {
     try { this.ckpt = { i, G: structuredClone(G), hs: this.hs ? structuredClone(this.hs) : null }; } catch (e) { this.ckpt = null; } // for Retry stage
@@ -2407,12 +2398,11 @@ const Game = {
     const newR = i === 0 || SECTORS[i - 1].region !== SECTORS[i].region;
     document.body.classList.toggle('mayor', !!G.mayor); Mayor.closeMenu();
     if (G.mayor && newR && (i > 0 || G.lap)) G.arksLeft += T.mayor.arksPerRegion;
-    W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint((G.lap && i === 0 ? 'LAP ' + (G.lap + 1) + '<br>' : '') + (newR ? region().name.toUpperCase() + '<br>' : '') + 'SECTOR ' + (lv() + 1) + '<br>' + SECTORS[i].name.toUpperCase() + this.unlockTxt(i), this.unlockTxt(i) ? 4.2 : 2.8);
-    Dlg.start(G.lap && i === 0 ? 'lap' : 's' + i);
+    W.state = 'play'; W.spawnT = Math.max(W.spawnT, 2.5); Hud.hint((G.lap && i === 0 ? 'LAP ' + (G.lap + 1) + '<br>' : '') + (lv() + 1) + '. ' + SECTORS[i].name.toUpperCase(), 2.2);
+    if (TALK.sectorStart === 'all' || (TALK.sectorStart === 'region' && newR)) Dlg.start(G.lap && i === 0 ? 'lap' : 's' + i);
     if (this.hs && G.players[0].down) this.hsSwitch(); // the saucer crashed as the last sector ended: hand over now
-    if (i === 0 && !G.lap) Tips.show(G.mayor ? 'mGoal' : 'move', null, VH * 0.62);
+    if (i === 0 && !G.lap) Tips.show(G.mayor ? 'mGoal' : 'move', null, null, { tgt: G.players[0] });
   },
-  unlockTxt(i) { if (!G || G.mayor || G.lap || diff().all || Game.dev.allSys) return ''; const k = Object.keys(UNLOCKS).find(k => UNLOCKS[k] === i); return k ? '<br><br><span style="color:#ff5ca8">' + UNLOCK_TXT[k] + '</span>' : ''; },
   retry() {
     const c = this.ckpt; if (!c) return this.go('again');
     G = structuredClone(c.G); this.hs = c.hs ? structuredClone(c.hs) : null; Planet.cv = null;
