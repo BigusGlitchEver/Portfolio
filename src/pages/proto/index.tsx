@@ -183,8 +183,8 @@ const games: Game[] = [
     title: 'Kosher Butcher',
     studio: 'Kosher Pixels',
     downloads: [
-      { label: 'Windows (.zip, 38 MB)', href: '/proto/downloads/KosherButcher-0.53-windows.zip' },
-      { label: 'Android (.apk, 57 MB)', href: '/proto/downloads/KosherButcher-0.53.apk' },
+      { label: 'Windows (.zip, 38 MB)', href: '/proto/downloads/KosherButcher-0.54-windows.zip' },
+      { label: 'Android (.apk, 57 MB)', href: '/proto/downloads/KosherButcher-0.54.apk' },
     ],
     tags: ['Shop sim', 'Real kashrut rules', 'Portrait / touch'],
     blurb: "Run a kosher butcher shop. Sharpen and check your knife, perform shechita, break the animal down for the day's orders, and kasher the meat before closing. The boss calls out every step, and every mistake earns a lecture: the reason from the real rule, plus where to look it up in the Shulchan Aruch.",
