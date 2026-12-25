@@ -33,10 +33,12 @@ button{font-family:'Silk',monospace;cursor:pointer}
 #bossBarO{height:10px;border:2px solid #160d26;background:#3e3a57;box-shadow:0 0 0 2px #ff5ce1;margin-top:3px}
 #bossBar{height:100%;background:linear-gradient(90deg,#ff3d5a,#ff5ce1);width:100%}
 .rb{position:absolute;pointer-events:auto;border:3px solid #160d26;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-shadow:2px 2px 0 #160d26;box-shadow:inset -3px -4px 0 rgba(0,0,0,.35),inset 3px 3px 0 rgba(255,255,255,.3),0 4px 0 #160d26}
-#swapBtn{right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:84px;height:84px;font-size:10px;background:#3d7bff}
-#swapBtn b{font-family:'SilkB',monospace;font-size:11px}
-#swapBtn.gev{background:#ff3d5a}
-#swapBtn .ico{width:34px;height:34px;image-rendering:pixelated}
+#swapBtn{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none}
+.gunBtn{position:relative;width:70px;height:70px;font-size:9px;filter:grayscale(.75) brightness(.6);opacity:.7;transform:scale(.9);transition:transform .1s,filter .1s}
+.gunBtn b{font-family:'SilkB',monospace;font-size:10px}.gunBtn i{font-style:normal;font-size:8px;opacity:.85}
+.gunBtn.gev{background:#ff3d5a}.gunBtn.che{background:#3d7bff}
+.gunBtn.on{filter:none;opacity:1;transform:scale(1.08);outline:3px solid #fff;outline-offset:2px}
+.gunBtn.on::after{content:'ON';position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:#fff;color:#160d26;font-family:'SilkB',monospace;font-size:9px;padding:1px 4px;border:2px solid #160d26;text-shadow:none}
 #pauseBtn{left:max(14px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));width:46px;height:46px;font-size:16px;background:#6a2bb5}
 #orbTxt{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);font-size:12px;text-shadow:2px 2px 0 #160d26}
 /* Mayor mode (playing as the bears) */
@@ -143,7 +145,7 @@ h2{font-family:'SilkB',monospace;font-size:26px;color:#ffe14d;text-shadow:3px 3p
   <div id="coach"></div>
   <button class="rb" id="fireBtn" data-ord="fire"><b>FIRE!</b><i></i></button>
   <div id="mayBar"><button data-ord="beacon">BEACON<i></i></button><button data-ord="rally">RALLY<i></i></button><button data-ord="shelter">SHELTER<i></i></button><button data-ord="launch">LAUNCH<br>ALL<i></i></button></div>
-  <button class="rb" id="swapBtn"><canvas class="ico" id="swapIco" width="17" height="17"></canvas><b id="swapLbl">GIGGLE</b></button>
+  <div id="swapBtn"><button class="rb gunBtn gev" id="gunGev" data-gun="gev"><b>GRUMBLE</b><i>FOCUS</i></button><button class="rb gunBtn che on" id="gunChe" data-gun="che"><b>GIGGLE</b><i>SPREAD</i></button></div>
 </div>
 <div id="hint"></div>
 <div id="mayMenu"></div>
@@ -184,7 +186,7 @@ h2{font-family:'SilkB',monospace;font-size:26px;color:#ffe14d;text-shadow:3px 3p
   <label class="opt"><input type="checkbox" id="optTips"> Tutorial tips</label>
   <button class="mb gold" data-go="tipsReset">Replay tutorial</button>
   <div class="small" id="tipsMsg">Tips show once, the first time something happens.</div>
-  <div class="small">Move: drag anywhere, or arrows / WASD. Swap gun: the round button, X or Shift. Your ship fires on its own.<br>Controllers: stick or d-pad to move, A/B/X/Y swap gun, Start pauses. 2 Player Co-op / VS: two controllers (or one controller for P2 while P1 uses touch or WASD + F; P2 also arrows + L). Take turns: one phone, pass it on each crash.<br>Bears (Mayor): auto-lock aims at the saucer; the big FIRE! button (or Space) fires a volley from every ready building. Tap the ground to build or reinforce. Orders: Beacon calls a supply ship, Rally builds faster, Shelter hides bears in homes and forts, Launch All fires everything now (keys 1-4, 5 = fire).</div>
+  <div class="small">Move: drag anywhere, or arrows / WASD. Guns: tap GIGGLE (spread) or GRUMBLE (focus), the lit one is on. Keys Q / E, or X / Shift to switch. Your ship fires on its own.<br>Controllers: stick or d-pad to move, A / X / left trigger = Giggle, B / Y / right trigger = Grumble, Start pauses. 2 Player Co-op / VS: two controllers (or one controller for P2 while P1 uses touch or WASD + F; P2 also arrows + L). Take turns: one phone, pass it on each crash.<br>Bears (Mayor): auto-lock aims at the saucer; the big FIRE! button (or Space) fires a volley from every ready building. Tap the ground to build or reinforce. Orders: Beacon calls a supply ship, Rally builds faster, Shelter hides bears in homes and forts, Launch All fires everything now (keys 1-4, 5 = fire).</div>
   <button class="mb" data-go="back">Back</button>
 </div>
 <div class="scr dim" id="pause">
@@ -203,7 +205,7 @@ h2{font-family:'SilkB',monospace;font-size:26px;color:#ffe14d;text-shadow:3px 3p
 // PLUSH PANIC — data & tuning. Every number lives here (T, FOES, BUILDS, TRIBES, SECTORS, TREE).
 // =====================================================================
 const T = {
-  view: { baseH: 320, minW: 180, fieldW: 300, minScale: 2, fieldAspect: 1.3 },
+  view: { baseH: 320, minW: 180, fieldW: 420, minScale: 2, fieldAspect: 1.4, fieldW2: 9999, fieldAspect2: 99 },  // fieldW2/fieldAspect2: two players get the whole screen
   player: { hp: 5, respawn: 1.2, respawnShield: 2.2, speed: 120, touchGain: 1.35, iframes: 1.6, hitR: 2.5, bodyR: 6, pickR: 12, magnetR: 30, magnetSpeed: 190 },
   giggle: { rate: 0.13, streams: 2, spread: 10, dmg: 1, speed: 235, wild: 4, size: 2 },
   grumble: { rate: 0.18, pierce: 1, dmg: 3.4, speed: 330, critMul: 3, beamEvery: 8, beamDmg: 7, beamTime: 0.22 },
@@ -302,14 +304,14 @@ const TIPS = {
   time: 2.6, rings: 3, ringR: 14,
   move:     { word: 'DRAG' },
   hitbox:   { r: 6 },
-  tough:    { word: 'SWAP!', pulse: 'swapBtn' },
+  tough:    { word: 'SWAP!', pulse: 'gunOther' },
   bang:     {},
   weee:     { word: 'SHOOT!' },
   cargo:    { word: 'SHOOT IT!' },
   helper:   {},
   blocked:  {},
   ark:      { word: 'POP!' },
-  boss:     { word: '{gun}!', pulse: 'swapBtn' },
+  boss:     { word: '{gun}!', pulse: 'gunWeak' },
   build:    {},
   // Mayor (bears) side
   mGoal:    { word: 'TARGET' },
@@ -332,7 +334,7 @@ const Tips = {
     save.tips[id] = 1; writeSave();
     const tgt = vars && vars.tgt;
     if (x != null || tgt) W.fx.push({ kind: 'tip', word, tgt, r: D.r || TIPS.ringR, x: x == null ? tgt.x : x, y: y == null ? tgt.y : y, t: 0, life: TIPS.time });
-    if (D.pulse) this.pulse(D.pulse);
+    if (D.pulse) this.pulse(D.pulse === 'gunWeak' ? (vars && vars.gun === 'GIGGLE' ? 'gunChe' : 'gunGev') : D.pulse === 'gunOther' ? (G.players[0].gun === 'che' ? 'gunGev' : 'gunChe') : D.pulse);
     Snd.play('blip'); return true;
   },
   pulse(id) { const el = id.startsWith('ord_') ? document.querySelector('#mayBar [data-ord=' + id.slice(4) + ']') : $(id); if (!el) return; el.classList.add('pulse'); clearTimeout(el.tipT); el.tipT = setTimeout(() => el.classList.remove('pulse'), TIPS.time * 1000); },
@@ -570,7 +572,7 @@ const Snd = {
 
 // ---------------- Input ----------------
 // Controllers (Gamepad API, standard mapping): stick or d-pad moves, A/B/X/Y swap gun, Start pauses. Also drives the menus.
-const PAD = { dead: 0.25, swap: [0, 1, 2, 3], start: 9, up: 12, down: 13, left: 14, right: 15 };
+const PAD = { dead: 0.25, giggle: [0, 2, 6], grumble: [1, 3, 7], start: 9, up: 12, down: 13, left: 14, right: 15 };
 const Pads = {
   list: [], prev: new Map(),
   poll() {
@@ -583,11 +585,11 @@ const Pads = {
       const now = g.buttons.map(x => !!(x && x.pressed)), hit = i => now[i] && !was[i];
       const st = this.prev.get('s' + g.index) || 0, dir = my < -0.6 ? -1 : my > 0.6 ? 1 : 0; // menu steps on stick/d-pad edges
       this.prev.set('s' + g.index, dir); this.prev.set(g.index, now);
-      return { mx, my, swap: PAD.swap.some(hit), a: hit(0), start: hit(PAD.start), step: dir !== st ? dir : 0 };
+      return { mx, my, giggle: PAD.giggle.some(hit), grumble: PAD.grumble.some(hit), a: hit(0), start: hit(PAD.start), step: dir !== st ? dir : 0 };
     });
   },
   // which pad drives which player: 1P = any pad; 2P with two pads = pad 1 -> P1, pad 2 -> P2; 2P with one pad = that pad -> P2
-  forPlayer(id, two) { const L = this.list; if (!two) return L.length ? { mx: clamp(L.reduce((a, p) => a + p.mx, 0), -1, 1), my: clamp(L.reduce((a, p) => a + p.my, 0), -1, 1), swap: L.some(p => p.swap) } : null; if (L.length >= 2) return L[id]; return id === 1 ? L[0] || null : null; },
+  forPlayer(id, two) { const L = this.list; if (!two) return L.length ? { mx: clamp(L.reduce((a, p) => a + p.mx, 0), -1, 1), my: clamp(L.reduce((a, p) => a + p.my, 0), -1, 1), giggle: L.some(p => p.giggle), grumble: L.some(p => p.grumble) } : null; if (L.length >= 2) return L[id]; return id === 1 ? L[0] || null : null; },
   any(k) { return this.list.some(p => p[k]); },
   menu() { // move focus through the visible screen's buttons, A presses
     const step = this.list.reduce((a, p) => a || p.step, 0), a = this.any('a') || this.any('start');
@@ -701,6 +703,7 @@ const SPR_RECOLOR = {
 const SPR_VARIANTS = [
   ['ship_che', 'ship', { x: 'c' }], ['ship_gev', 'ship', { x: 'r' }],
   ['ship2_che', 'ship', { x: 'c', b: 'g', B: 'G' }], ['ship2_gev', 'ship', { x: 'r', b: 'g', B: 'G' }],
+  ['ship_p1', 'ship', { x: 'w', c: 'W' }], ['ship_p2', 'ship', { x: 'w', b: 'r', B: 'R', c: 'W', W: 'w' }],
   ['heart', 'ship', { x: 'y', W: 'w', b: 'o', B: 'o', y: 'w' }],
   ['orb_gev', 'orb', { x: 'r', X: 'R' }], ['orb_che', 'orb', { x: 'c', X: 'B' }],
   ['mom', 'zib', { g: 'l', G: 'P', P: 'E' }],
@@ -1025,9 +1028,9 @@ function fire(p, gun, weak) {
     Snd.play('gev');
   }
 }
-function swapGun(p) {
-  if (!p || p.down) return;
-  p.gun = p.gun === 'che' ? 'gev' : 'che'; p.flash = T.swapFlash; p.fireT = 0.03;
+function swapGun(p, to) { // to = 'che' / 'gev' picks that gun; no to = switch
+  if (!p || p.down || (to && p.gun === to)) return;
+  p.gun = to || (p.gun === 'che' ? 'gev' : 'che'); p.flash = T.swapFlash; p.fireT = 0.03;
   Snd.play('swap', p.gun === 'gev' ? 1 : 0);
   if (lvl('t_harmony') && p.harmT <= 0) {
     p.harmT = T.harmony.cd; const H = T.harmony;
@@ -2029,7 +2032,8 @@ const Render = {
     const V = T.view, s = Math.max(V.minScale, Math.min(innerWidth / V.minW, innerHeight / V.baseH));
     VW = Math.max(V.minW, Math.round(innerWidth / s)); VH = Math.round(innerHeight / s);
     this.cv.width = VW; this.cv.height = VH; this.ctx.imageSmoothingEnabled = false;
-    F.w = Math.min(VW, V.fieldW, Math.round(VH * V.fieldAspect)); F.x0 = Math.floor((VW - F.w) / 2);
+    const two = !!(G && (G.two || Game.hs || (G.mayor && !G.ai)));
+    F.w = Math.min(VW, two ? V.fieldW2 : V.fieldW, Math.round(VH * (two ? V.fieldAspect2 : V.fieldAspect))); F.x0 = Math.floor((VW - F.w) / 2);
     if (G) for (const p of G.players) { p.x = clamp(p.x, F.x0 + 6, F.x0 + F.w - 6); p.y = Math.min(p.y, VH - 50); }
   },
   frame(dt) {
@@ -2081,8 +2085,9 @@ const Render = {
       if (p.down) continue;
       if (p.iT > 0 && ((p.iT * 16) | 0) % 2) continue;
       this.flame(c, p.x, p.y, t);
-      const id = (p.id ? 'ship2_' : 'ship_') + p.gun;
+      const id = p.id ? 'ship_p2' : 'ship_p1';
       drawSpr(c, id, p.x, p.y, p.flash > 0);
+      { const gx = Math.round(p.x), gy = Math.round(p.y + 6); c.fillStyle = OUTLINE; c.fillRect(gx - 3, gy - 1, 7, 3); c.fillStyle = p.gun === 'gev' ? '#ff3d5a' : '#4de8ff'; c.fillRect(gx - 2, gy, 5, 1); } // which gun is on
       if (p.orb.gev > 0 || p.orb.che > 0) ring(c, p.x, p.y, 10 + Math.sin(t * 10), p.orb.gev > 0 ? '#ff3d5a' : '#4de8ff');
       c.fillStyle = '#ffffff'; c.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); // hit point
     }
@@ -2354,10 +2359,10 @@ const Render = {
 // =====================================================================
 const Hud = {
   dirty: true, hintT: 0,
-  init() { this.heart = sprURL('ship_che', 2); },
+  init() { this.heart = sprURL('ship_p1', 2); this.heart2 = sprURL('ship_p2', 2); },
   show(on) { $('hud').style.display = on ? 'block' : 'none'; this.dirty = true; },
-  swap() { const p = G.players[0], gev = p.gun === 'gev'; $('swapBtn').classList.toggle('gev', gev); $('swapLbl').textContent = gev ? 'GRUMBLE' : 'GIGGLE'; this.icon(); },
-  icon() { const x = $('swapIco').getContext('2d'); x.clearRect(0, 0, 17, 17); x.imageSmoothingEnabled = false; const p = G && G.players[0]; const s = SPR['ship_' + (p && p.gun === 'gev' ? 'gev' : 'che')]; x.drawImage(s.c, Math.floor((17 - s.w) / 2), Math.floor((17 - s.h) / 2)); },
+  swap() { const p = G.players[0], gev = p.gun === 'gev'; $('gunGev').classList.toggle('on', gev); $('gunChe').classList.toggle('on', !gev); },
+  icon() { return; const x = $('swapIco').getContext('2d'); x.clearRect(0, 0, 17, 17); x.imageSmoothingEnabled = false; const p = G && G.players[0]; const s = SPR['ship_' + (p && p.gun === 'gev' ? 'gev' : 'che')]; x.drawImage(s.c, Math.floor((17 - s.w) / 2), Math.floor((17 - s.h) / 2)); },
   hint(txt, time = 2) { const h = $('hint'); h.innerHTML = txt; h.style.opacity = 1; this.hintT = time; },
   boss(name) { $('bossWrap').style.display = name ? 'block' : 'none'; if (name) $('bossName').textContent = name; },
   update(dt) {
@@ -2367,7 +2372,7 @@ const Hud = {
     if (p) { const o = p.orb.gev > 0 ? 'GRUMBLE x2 ' + Math.ceil(p.orb.gev) : p.orb.che > 0 ? 'GIGGLE +2 ' + Math.ceil(p.orb.che) : ''; if (o !== this.lastOrb) { $('orbTxt').textContent = o; $('orbTxt').style.color = p.orb.gev > 0 ? '#ff3d5a' : '#4de8ff'; this.lastOrb = o; } }
     const hud = $('hud'); hud.classList.toggle('slim', !!(W && W.t > QUIET.hudSlimAfter && !W.boss)); hud.classList.toggle('calm', quiet());
     if (!this.dirty || !G) return; this.dirty = false;
-    const hp = (pl, el, tag) => { let h = tag ? '<span class="tag">' + tag + '</span>' : ''; for (let i = 0; i < maxHp(); i++) h += '<img src="' + this.heart + '"' + (i < pl.hp ? '' : ' style="opacity:.22;filter:grayscale(1)"') + '>'; $(el).innerHTML = h; };
+    const hp = (pl, el, tag) => { let h = tag ? '<span class="tag">' + tag + '</span>' : ''; for (let i = 0; i < maxHp(); i++) h += '<img src="' + (el === 'hp2' && G.two ? this.heart2 : this.heart) + '"' + (i < pl.hp ? '' : ' style="opacity:.22;filter:grayscale(1)"') + '>'; $(el).innerHTML = h; };
     const H = Game.hs;
     hp(G.players[0], 'hp1', G.mayor ? 'SAUCER' : H ? 'P' + H.turn : G.two ? 'P1' : ''); if (G.two) hp(G.players[1], 'hp2', 'P2'); else if (H) hp({ hp: H.hp[2 - H.turn] }, 'hp2', 'P' + (3 - H.turn)); else $('hp2').innerHTML = '';
     if (G.mayor) $('bodyWrap').innerHTML = `<span style="color:#ffe14d">🍯 ${Math.floor(G.honey)}</span> · <span style="color:#ffa3d1">ARKS ${G.arksLeft}</span>` + (G.ai ? ` · <span style="color:#8ff0c0">DOWNED ${G.downed}</span>` : '');
@@ -2403,7 +2408,7 @@ const Game = {
     addEventListener('pageshow', revive); addEventListener('focus', revive);
     $('c').addEventListener('contextrestored', revive);
     document.body.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { Snd.init(); Snd.play('blip'); this.go(b.dataset.go); } });
-    $('swapBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Snd.init(); if (G && W && this.scene === 'play') swapGun(G.players[0]); });
+    for (const id of ['gunGev', 'gunChe']) $(id).addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Snd.init(); if (G && W && this.scene === 'play') swapGun(G.players[0], $(id).dataset.gun); });
     $('pauseBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); this.pause(true); });
     const opt = (id, k, f) => { $(id).checked = save.opts[k]; $(id).onchange = () => { save.opts[k] = $(id).checked; writeSave(); f && f(); }; };
     opt('optSnd', 'snd'); opt('optShake', 'shake'); opt('optDev', 'dev', () => Dev.applyBtn()); opt('optTips', 'tips');
@@ -2449,10 +2454,11 @@ const Game = {
       case 'title': this.toTitle(); break;
     }
   },
-  toTitle() { for (const e of document.querySelectorAll('.nudge')) e.classList.remove('nudge'); document.body.classList.remove('mayor'); Mayor.closeMenu(); Planet.setRegion('cosmos'); this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
+  toTitle() { setTimeout(() => Render.resize(), 0); for (const e of document.querySelectorAll('.nudge')) e.classList.remove('nudge'); document.body.classList.remove('mayor'); Mayor.closeMenu(); Planet.setRegion('cosmos'); this.hs = null; this.scene = 'title'; W = null; G = null; Hud.show(false); Hud.boss(null); Dlg.lines = null; $('dlg').style.display = 'none'; this.screen('title'); },
   newMayor(ai) { newRun(false); G.mayor = true; G.ai = ai; G.honey = T.mayor.honey; G.arksLeft = T.mayor.arks; G.downed = 0; this.beginSector(0); },
   newGame(two) { newRun(two); G.mode = two ? this.mode2 || 'coop' : null; if (G.mode === 'vs') G.vs = [0, 0]; this.beginSector(0); },
   beginSector(i) {
+    Render.resize();
     try { this.ckpt = { i, G: structuredClone(G), hs: this.hs ? structuredClone(this.hs) : null }; } catch (e) { this.ckpt = null; } // for Retry stage
     startSector(i); this.scene = 'play'; this.screen(null); Hud.show(true); Hud.boss(null); Hud.swap(); Hud.dirty = true;
     const newR = i === 0 || SECTORS[i - 1].region !== SECTORS[i].region;
@@ -2499,8 +2505,10 @@ const Game = {
       if (g1 && !G.ai) m1 = norm([clamp(m1[0] + g1.mx, -1, 1), clamp(m1[1] + g1.my, -1, 1)]);
       updatePlayer(P[0], dt, m1[0], m1[1]);
       if (G.two) { let m2 = arr; if (g2) m2 = [clamp(m2[0] + g2.mx, -1, 1), clamp(m2[1] + g2.my, -1, 1)]; updatePlayer(P[1], dt, ...norm(m2)); }
-      if (g1 && g1.swap && !G.ai) swapGun(P[0]);
-      if (g2 && g2.swap) swapGun(P[1]);
+      if (g1 && !G.ai) { if (g1.giggle) swapGun(P[0], 'che'); if (g1.grumble) swapGun(P[0], 'gev'); }
+      if (g2) { if (g2.giggle) swapGun(P[1], 'che'); if (g2.grumble) swapGun(P[1], 'gev'); }
+      if (!G.ai && !G.mayor) { if (Input.hit('KeyQ')) swapGun(P[0], 'che'); if (Input.hit('KeyE')) swapGun(P[0], 'gev'); } // keyboard: Q = Giggle, E = Grumble (X / Shift still switch)
+      if (G.two) { if (Input.hit('Comma')) swapGun(P[1], 'che'); if (Input.hit('Period')) swapGun(P[1], 'gev'); }
       if (!G.ai && (G.two ? Input.hit('KeyF') : Input.hit('KeyX', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyJ'))) swapGun(P[0]);
       if (G.two && Input.hit('KeyL', 'Slash', 'Numpad0')) swapGun(P[1]);
       if (W.state !== 'talk' && W.state !== 'bossIntro') updateWorld(dt);
